@@ -265,7 +265,8 @@ function editQuoteDialog(q) {
   return openDialog("Edit card", (form, close) => {
     const text = h("textarea", { value: q.text });
     const where = h("input", { value: q[whereField(q.kind)] });
-    const type = h("select", {}, [["quote", "Quote"], ["fact", "Fact"]].map(([v, t]) => h("option", { value: v, selected: q.type === v }, t)));
+    const poemTitle = h("input", { value: q.poem_title || "" });
+    const type = h("select", {}, [["quote", "Quote"], ["fact", "Fact"], ["poem", "Poem"]].map(([v, t]) => h("option", { value: v, selected: q.type === v }, t)));
     const keyword = h("input", { class: "hand", value: q.keyword });
     const note = h("input", { value: q.note });
     const original = h("input", { value: q.original });
@@ -273,13 +274,14 @@ function editQuoteDialog(q) {
     const tags = tagEditor(q.tags, allTags);
     const error = h("div", { class: "hint", style: "color:var(--red)" });
     const save = async () => {
-      const fields = { text: text.value, type: type.value, keyword: keyword.value, note: note.value, tags: tags.get(), lang: lang.value, original: original.value };
+      const fields = { text: text.value, type: type.value, poem_title: poemTitle.value, keyword: keyword.value, note: note.value, tags: tags.get(), lang: lang.value, original: original.value };
       fields[whereField(q.kind)] = where.value;
-      if (text.value.trim() !== q.text) Object.assign(fields, { verified: "unchecked", suggestion: "", evidence: "" });
+      if (q.type !== "poem" && text.value.trim() !== q.text) Object.assign(fields, { verified: "unchecked", suggestion: "", evidence: "" });
       try { close(await api(`/api/quotes/${q.id}`, { method: "PATCH", body: { fields } })); }
       catch (e) { error.textContent = e.message; }
     };
-    form.append(field("Text", text),
+    if (q.type === "poem") text.classList.add("poem-input");
+    form.append(q.type === "poem" ? field("Poem title", poemTitle) : null, field("Text", text),
       h("div", { class: "fields", style: "margin-top:0" },
         field("Kind of card", type), field(whereText(q.kind), where), field("My keyword", keyword), field("Language", lang)),
       field("Note", note), group("Tags", tags.el),
@@ -360,7 +362,7 @@ function resolveDialog(q) {
 
 // Checks that run after a card is saved. They update the card when they finish.
 async function backgroundChecks(q, onUpdate) {
-  if (q.type === "fact") return;      // the web check compares wording; it does not apply to facts
+  if (q.type !== "quote") return;     // the web check compares a quote's wording; facts and poems skip it
   try {
     let current = q;
     if (current.verified === "unchecked") {
@@ -389,7 +391,8 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
     const star = h("button", { class: `star${q.favorite ? " on" : ""}`, type: "button", title: q.favorite ? "Remove from favorites" : "Add to favorites",
       "aria-label": "Favorite", "aria-pressed": String(q.favorite),
       onclick: async (e) => { e.stopPropagation(); update(await api(`/api/quotes/${q.id}`, { method: "PATCH", body: { fields: { favorite: !q.favorite } } })); } }, "★");
-    const isFact = q.type === "fact";
+    const isFact = q.type !== "quote";       // facts and poems: no verification dot or check
+    const label = q.type === "poem" ? "Poem" : "Fact";
     const where = q.kind === "book" ? (q.page ? `p. ${q.page}` : "") : q.source;
     // A topic card has no author; its topic is already in the card's heading, so only
     // show where the information came from, if that was filled in.
@@ -399,9 +402,10 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
           q.kind === "book" ? [", ", h("cite", {}, q.title)] : null, where ? ` · ${where}` : "");
     const front = h("section", { class: "face front paper" },
       h("div", { class: "card-head" },
-        isFact ? h("span", { class: "badge" }, "Fact") : h("span", { class: `dot ${q.verified.replace(" ", "-")}`, title: STATUS[q.verified] }),
+        isFact ? h("span", { class: "badge" }, label) : h("span", { class: `dot ${q.verified.replace(" ", "-")}`, title: STATUS[q.verified] }),
         h("a", { class: "where", href: sourceHref(q.kind, q.slug), onclick: (e) => e.stopPropagation() }, q.title), star),
-      h("blockquote", {}, big ? h("span", {}, q.text) : q.text), by,
+      q.type === "poem" ? h("a", { class: "poem-title", href: `#/poem/${q.id}`, onclick: (e) => e.stopPropagation() }, q.poem_title || "Untitled") : null,
+      h("blockquote", { class: q.type === "poem" ? "poem-text" : null }, big ? h("span", {}, q.text) : q.text), by,
       !isFact && ["suggestion", "candidate"].includes(q.verified)
         ? h("button", { class: "flag", type: "button", onclick: async (e) => { e.stopPropagation(); update(await resolveDialog(q)); } },
             q.verified === "suggestion" ? "Did you mean…? A source words this differently." : "Possible English original found. Have a look.")
@@ -416,7 +420,7 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
       q.note ? [h("div", { class: "label" }, "Note"), h("p", { class: "note" }, q.note)] : null,
       q.original ? [h("div", { class: "label" }, "English original"), h("p", { class: "original" }, q.original)] : null,
       h("div", { class: "spacer" }),
-      isFact ? h("div", { class: "meta" }, "Fact") : h("div", { class: "meta" }, STATUS[q.verified], ev ? [" · ", ev] : null,
+      isFact ? h("div", { class: "meta" }, label, q.type === "poem" && ev ? [" · from ", ev] : null) : h("div", { class: "meta" }, STATUS[q.verified], ev ? [" · ", ev] : null,
         q.evidence || ["yes", "likely", "reader-posted", "suggestion", "candidate"].includes(q.verified)
           ? [" · ", h("button", { class: "linkish", type: "button", title: "Remove this match from the card",
               onclick: async (e) => { e.stopPropagation(); update(await api(`/api/quotes/${q.id}`, { method: "PATCH", body: { fields: wrongMatch(q) } })); toast("Match removed."); } }, "Wrong match")]
@@ -730,6 +734,24 @@ function tile(s) {
     h("div", {}, h("div", { class: "t" }, s.title), h("div", { class: "s" }, sub), h("div", { class: "n" }, plural(s.count, "card"))));
 }
 
+// Where the library is backed up, and when it last was.
+function backupBox() {
+  const line = h("span", { class: "hint" });
+  const btn = h("button", { class: "btn", type: "button", onclick: async () => {
+    btn.disabled = true; line.textContent = "Backing up…";
+    try { draw(await api("/api/backup", { method: "POST" })); } catch (e) { line.textContent = e.message; }
+    btn.disabled = false;
+  } }, "Back up now");
+  const draw = (b) => {
+    if (!b.enabled) { line.textContent = "Not backed up: the library folder is not connected to a GitHub repository."; btn.hidden = true; return; }
+    if (b.error) line.textContent = `Last backup failed: ${b.error}. Your cards are safe on this Mac and will be sent with the next backup.`;
+    else if (b.pending) line.textContent = "Changes will be backed up in a few seconds.";
+    else line.textContent = b.last_ok_text ? `Backed up to your private GitHub repository at ${b.last_ok_text}. New cards and poems are backed up automatically.` : "New cards and poems are backed up to your private GitHub repository automatically.";
+  };
+  api("/api/backup").then(draw).catch(() => {});
+  return [h("h2", {}, "Backup"), h("div", { class: "row" }, line, btn)];
+}
+
 async function viewLibrary() {
   const ov = await loadOverview();
   const books = ov.sources.filter((s) => s.kind === "book");
@@ -744,6 +766,7 @@ async function viewLibrary() {
     h("h2", {}, "Books"), books.length ? h("div", { class: "shelf" }, books.map(tile)) : h("p", { class: "empty" }, "No books yet."),
     h("h2", {}, "People"), people.length ? h("div", { class: "shelf" }, people.map(tile)) : h("p", { class: "empty" }, "No people yet. Use these for quotes that are not from a book."),
     h("h2", {}, "Topics"), topics.length ? h("div", { class: "shelf" }, topics.map(tile)) : h("p", { class: "empty" }, "No topics yet. Use these for facts that are not from one book or person."),
+    backupBox(),
     (state.status.phone || []).length ? [h("h2", {}, "On your phone"),
       h("p", { class: "hint" }, "While Quote Vault is open on the Mac, open this address on a phone that is on the same Wi-Fi: ",
         h("strong", {}, state.status.phone[0]),
@@ -790,7 +813,7 @@ async function viewQuotes(_parts, params) {
   if (params.get("favorite")) bits.push("favorites");
   const quotes = await api(`/api/quotes?${query}`);
   mount(
-    h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, `${only === "fact" ? "Facts" : only === "quote" ? "Quotes" : "Cards"} ${bits.join(", ")}`), h("p", { class: "lede" }, plural(quotes.length, "card"))),
+    h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, `${{ fact: "Facts", quote: "Quotes", poem: "Poems" }[only] || "Cards"} ${bits.join(", ")}`), h("p", { class: "lede" }, plural(quotes.length, "card"))),
       only && !params.get("tag") && !params.get("name") ? h("a", { class: "btn", href: `#/shuffle?type=${only}` }, "Shuffle these") : null,
       params.get("tag") ? h("a", { class: "btn", href: `#/shuffle?from=${enc(`tag:${params.get("tag")}`)}` }, "Shuffle these") : null,
       params.get("name") ? h("a", { class: "btn", href: `#/shuffle?from=${enc(`name:${params.get("name")}`)}` }, "Shuffle these") : null),
@@ -811,7 +834,209 @@ async function viewTags() {
     h("div", { class: "cloud" },
       h("a", { class: "chip", href: "#/quotes?favorite=true" }, "★ Favorites", h("small", {}, fav.length)),
       h("a", { class: "chip", href: "#/quotes?type=fact" }, "Facts", h("small", {}, ov.facts)),
-      h("a", { class: "chip", href: "#/quotes?type=quote" }, "Quotes", h("small", {}, ov.total - ov.facts))));
+      h("a", { class: "chip", href: "#/quotes?type=quote" }, "Quotes", h("small", {}, ov.total - ov.facts - ov.poems)),
+      h("a", { class: "chip", href: "#/poems" }, "Poems", h("small", {}, ov.poems))));
+}
+
+// -------------------------------------------------------------- poem views
+
+const firstLine = (text) => (text || "").split("\n").find((l) => l.trim()) || "";
+
+async function viewPoems(_parts, params) {
+  const ov = await loadOverview();
+  const all = await api("/api/quotes?type=poem");
+  const sortBy = params.get("by") === "poet" ? "poet" : "title";
+  const key = (q) => (sortBy === "poet" ? `${q.author} ${q.poem_title}` : q.poem_title || "").toLocaleLowerCase("tr");
+  all.sort((a, b) => key(a).localeCompare(key(b), "tr"));
+  const tile = (q) => h("a", { class: "poem-tile", href: `#/poem/${q.id}` },
+    h("div", { class: "t" }, q.poem_title || "Untitled", q.favorite ? h("span", { class: "fav" }, " ★") : null),
+    h("div", { class: "s" }, q.author),
+    h("div", { class: "l" }, firstLine(q.text)));
+  const sortSeg = h("div", { class: "seg", role: "group", "aria-label": "Sort" },
+    [["title", "By title"], ["poet", "By poet"]].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(v === sortBy),
+      onclick: () => { location.hash = v === "poet" ? "#/poems?by=poet" : "#/poems"; } }, t)));
+  mount(
+    h("div", { class: "row" },
+      h("div", { class: "grow" }, h("h1", {}, "Poems"),
+        h("p", { class: "lede" }, all.length ? `${plural(all.length, "poem")}. Each is kept in its poet's file.` : "Find a poem on the web by its title, its poet or a line you remember, or type it in yourself.")),
+      all.length > 1 ? sortSeg : null,
+      all.length ? h("a", { class: "btn", href: "#/shuffle?type=poem" }, "Shuffle poems") : null,
+      h("a", { class: "btn primary", href: "#/add-poem" }, "＋ Add a poem")),
+    all.length ? h("div", { class: "poem-grid" }, all.map(tile)) : h("p", { class: "empty" }, "No poems yet."));
+}
+
+async function viewPoem(parts) {
+  await loadOverview();
+  let q;
+  try { q = await api(`/api/quotes/${encodeURIComponent(parts[0] || "")}`); }
+  catch (e) { mount(h("p", { class: "empty" }, e.message)); return; }
+  const draw = () => {
+    const ev = evidenceNode(q.evidence);
+    mount(
+      h("div", { class: "row" }, h("a", { class: "btn quiet", href: "#/poems" }, "‹ All poems")),
+      h("article", { class: "reader paper" },
+        h("header", {},
+          h("h1", {}, q.poem_title || "Untitled"),
+          h("a", { class: "poet", href: sourceHref(q.kind, q.slug) }, q.author || q.title),
+          h("button", { class: `star${q.favorite ? " on" : ""}`, type: "button", "aria-label": "Favorite", "aria-pressed": String(q.favorite),
+            onclick: async () => { q = await api(`/api/quotes/${q.id}`, { method: "PATCH", body: { fields: { favorite: !q.favorite } } }); draw(); } }, "★")),
+        h("div", { class: "poem-body" }, q.text),
+        h("footer", {},
+          q.tags.length ? h("div", { class: "chips" }, q.tags.map((t) => h("a", { class: "chip", href: `#/quotes?tag=${enc(t)}` }, t))) : null,
+          q.keyword ? h("div", { class: "keyword" }, q.keyword) : null,
+          q.note ? h("p", { class: "note" }, q.note) : null,
+          h("div", { class: "meta" }, ev ? ["From ", ev] : (q.source ? `From ${q.source}` : "Typed in by hand"), q.added ? ` · added ${q.added}` : ""),
+          h("p", { class: "hint", style: "margin:0" }, "Your copy is backed up to your private GitHub repository with the rest of your library."),
+          h("div", { class: "card-actions" },
+            h("button", { class: "btn quiet", type: "button", onclick: async () => { const u = await editQuoteDialog(q); if (u) { q = u; draw(); } } }, "Edit"),
+            h("button", { class: "btn quiet danger", type: "button", onclick: async () => {
+              if (!(await confirmDialog("Delete this poem?", "It will be removed from its poet's file. This cannot be undone.", "Delete"))) return;
+              await api(`/api/quotes/${q.id}`, { method: "DELETE" }); location.hash = "#/poems";
+            } }, "Delete")))));
+  };
+  draw();
+}
+
+async function viewAddPoem() {
+  const ov = await loadOverview();
+  const people = ov.sources.filter((s) => s.kind === "person").map((s) => s.title);
+
+  // --- search the web
+  const sTitle = h("input", { placeholder: "e.g. The Road Not Taken", autocomplete: "off" });
+  const sPoet = h("input", { placeholder: "e.g. Robert Frost", autocomplete: "off" });
+  const sWords = h("input", { placeholder: "a few words in a row from the poem", autocomplete: "off" });
+  const status = h("div", { class: "hint" });
+  const results = h("div", { class: "poem-results" });
+  const others = h("div", { class: "poem-links" });
+
+  // Other poetry sites: shown as links only. You read the poem there and paste it below.
+  const findLinks = async (q) => {
+    if (!q.get("title") && !q.get("words")) { others.replaceChildren(); return; }
+    others.replaceChildren(h("div", { class: "hint" }, h("span", { class: "spin" }), "Looking on other poetry sites…"));
+    let r;
+    try { r = await api(`/api/poems/links?${q}`); } catch (e) { others.replaceChildren(); return; }
+    if (!r.results.length) {
+      others.replaceChildren(h("div", { class: "hint" }, r.online ? "Not found on other poetry sites either." : "The web search could not be reached; try again in a minute."));
+      return;
+    }
+    others.replaceChildren(
+      h("h3", {}, "Read it on other sites"),
+      h("p", { class: "hint", style: "margin:0 0 8px" }, "These sites do not allow copying by apps. Open the poem, copy it there, and paste it into the box below; the link is kept with the poem."),
+      ...r.results.map((l) => h("div", { class: "poem-link" },
+        h("div", { class: "grow" }, h("div", { class: "t" }, l.title), h("div", { class: "s" }, l.site, l.excerpt ? ` · ${l.excerpt}` : "")),
+        h("a", { class: "btn", href: l.url, target: "_blank", rel: "noopener", onclick: () => pickLink(l) }, "Open ↗"))));
+  };
+
+  const search = async () => {
+    const q = new URLSearchParams({ title: sTitle.value.trim(), author: sPoet.value.trim(), words: sWords.value.trim() });
+    if (![...q.values()].some(Boolean)) { sTitle.focus(); return; }
+    findLinks(q);
+    status.replaceChildren(h("span", { class: "spin" }), "Searching PoetryDB and Wikisource…");
+    results.replaceChildren();
+    try {
+      const r = await api(`/api/poems/search?${q}`);
+      const down = r.unreachable.length ? ` (${r.unreachable.join(", ")} could not be reached.)` : "";
+      if (!r.results.length) {
+        status.textContent = `Not found.${down} Newer poems are usually under copyright and are not published freely, so type it in below.`;
+        if (!pTitle.value) pTitle.value = sTitle.value.trim();
+        if (!pPoet.value) pPoet.value = sPoet.value.trim();
+        return;
+      }
+      status.textContent = `Found ${plural(r.results.length, "poem")}. Pick the right one; you can still change it before saving.${down}`;
+      for (const p of r.results) {
+        const lines = p.text.split("\n");
+        results.append(h("div", { class: "poem-result" },
+          h("div", { class: "row" },
+            h("div", { class: "grow" }, h("div", { class: "t" }, p.title), h("div", { class: "s" }, [p.author, `${lines.length} lines`, p.source].filter(Boolean).join(" · "))),
+            h("button", { class: "btn", type: "button", onclick: () => use(p) }, "Use this")),
+          h("div", { class: "preview" }, lines.slice(0, 4).join("\n") + (lines.length > 4 ? "\n…" : ""))));
+      }
+    } catch (e) { status.textContent = e.message; }
+  };
+  for (const el of [sTitle, sPoet, sWords]) el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
+
+  // --- the poem itself (filled from a result, or typed)
+  let fromWeb = null;           // {source, url} when the text came from a search result
+  let fromLink = null;          // {site, url} when the poem was opened on another site to be pasted
+  const pTitle = h("input", { autocomplete: "off" });
+  const datalistId = "poets-list";
+  const pPoet = h("input", { autocomplete: "off", list: datalistId });
+  const poets = h("datalist", { id: datalistId }, people.map((n) => h("option", { value: n })));
+  const pText = h("textarea", { class: "poem-input", rows: 14, placeholder: "Paste or type the poem. Leave an empty line between stanzas." });
+  pText.setAttribute("spellcheck", "false");
+  pText.addEventListener("input", () => { if (fromWeb && pText.value.trim() !== fromWeb.text) { fromWeb = null; drawOrigin(); } });
+  const origin = h("div", { class: "hint" });
+  const drawOrigin = () => {
+    if (fromWeb) origin.replaceChildren(`Text from ${fromWeb.source}.`);
+    else if (fromLink) origin.replaceChildren(`Pasted from ${fromLink.site}; the link is kept with the poem. `,
+      h("button", { class: "linkish", type: "button", onclick: () => { fromLink = null; drawOrigin(); } }, "Not from there"));
+    else origin.replaceChildren("Typed in by hand.");
+  };
+  function pickLink(l) {
+    fromLink = { site: l.site, url: l.url };
+    if (fromWeb) fromWeb = null;
+    if (!pTitle.value) pTitle.value = sTitle.value.trim();
+    if (!pPoet.value) pPoet.value = sPoet.value.trim();
+    drawOrigin();
+    setTimeout(() => pText.focus(), 300);
+  }
+  const keyword = h("input", { class: "hand", placeholder: "one word for it" });
+  const note = h("input", { placeholder: "your own thought" });
+  const tags = tagEditor([], allTags);
+  let favorite = false;
+  const star = h("button", { class: "star", type: "button", "aria-label": "Favorite", style: "font-size:1.5rem",
+    onclick: () => { favorite = !favorite; star.classList.toggle("on", favorite); } }, "★");
+  const tagBtn = h("button", { class: "btn", type: "button", hidden: !state.status.llm, onclick: async () => {
+    if (!pText.value.trim()) { pText.focus(); return; }
+    tagBtn.disabled = true; tagBtn.textContent = "Choosing tags…";
+    try { tags.add((await api("/api/poems/tags", { body: { text: pText.value } })).tags); } catch (e) { toast(e.message); }
+    tagBtn.disabled = false; tagBtn.textContent = "Suggest tags";
+  } }, "Suggest tags");
+
+  function use(p) {
+    pTitle.value = p.title; pPoet.value = p.author || sPoet.value.trim(); pText.value = p.text;
+    fromWeb = { source: p.source, url: p.url, text: p.text.trim() };
+    fromLink = null;
+    drawOrigin();
+    editor.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (state.status.llm && !tags.get().length) tagBtn.click();
+  }
+
+  const save = async () => {
+    if (!pText.value.trim()) { toast("The poem is empty."); pText.focus(); return; }
+    if (!pTitle.value.trim()) { toast("Give the poem a title."); pTitle.focus(); return; }
+    const fields = { text: pText.value, poem_title: pTitle.value.trim(), keyword: keyword.value, note: note.value, tags: tags.get(), favorite };
+    if (fromWeb) Object.assign(fields, { source: fromWeb.source, evidence: `${fromWeb.source}: ${pTitle.value.trim()} — ${fromWeb.url}` });
+    else if (fromLink) Object.assign(fields, { source: fromLink.site, evidence: `${fromLink.site}: ${pTitle.value.trim()} — ${fromLink.url}` });
+    try {
+      const q = await api("/api/poems", { body: { poet: pPoet.value.trim(), fields } });
+      toast(`Saved to ${q.title}.`);
+      location.hash = `#/poem/${q.id}`;
+    } catch (e) { toast(e.message); }
+  };
+
+  const editor = h("section", { class: "paper add-poem" },
+    h("h2", { style: "margin-top:0" }, "The poem"),
+    h("div", { class: "fields", style: "margin-top:0" }, field("Title", pTitle), field("Poet", pPoet), poets),
+    h("div", { class: "fields" }, field("Text", pText)), origin,
+    h("div", { class: "fields" }, field("My keyword", keyword), field("Note", note)),
+    h("div", { class: "fields" }, group("Tags", tags.el)),
+    h("div", { class: "row end", style: "margin-top:16px" }, star, h("span", { class: "grow" }), tagBtn,
+      h("button", { class: "btn primary", type: "button", onclick: save }, "Save poem")));
+  drawOrigin();
+
+  mount(
+    h("div", { class: "row" }, h("a", { class: "btn quiet", href: "#/poems" }, "‹ All poems")),
+    h("h1", {}, "Add a poem"),
+    h("section", { class: "paper add-poem" },
+      h("h2", { style: "margin-top:0" }, "Find it on the web"),
+      h("div", { class: "fields", style: "margin-top:0" }, field("Title", sTitle), field("Poet", sPoet)),
+      h("div", { class: "fields" }, field("A line you remember", sWords)),
+      h("div", { class: "row", style: "margin-top:14px" }, h("button", { class: "btn primary", type: "button", onclick: search }, "Search"), status),
+      results, others),
+    h("p", { class: "hint", style: "margin:18px 0 10px" }, "Not on the web? Type or paste it below."),
+    editor);
+  sTitle.focus();
 }
 
 // ------------------------------------------------------------- shuffle view
@@ -822,12 +1047,12 @@ async function viewShuffle(_parts, params) {
   const ov = await loadOverview();
   let from = params.get("from") || store.get("qv-shuffle-from", "all");
   let seconds = store.get("qv-shuffle-seconds", 12);
-  let only = ["quote", "fact"].includes(params.get("type")) ? params.get("type") : store.get("qv-shuffle-type", "");
+  let only = ["quote", "fact", "poem"].includes(params.get("type")) ? params.get("type") : store.get("qv-shuffle-type", "");
   if (params.get("type") && !params.get("from")) from = "all";
   let deck = [], index = 0, playing = false, timer = 0;
 
   const onlySeg = h("div", { class: "seg", role: "group", "aria-label": "Quotes or facts" });
-  const drawOnly = () => onlySeg.replaceChildren(...[["", "All"], ["quote", "Quotes"], ["fact", "Facts"]].map(([v, t]) =>
+  const drawOnly = () => onlySeg.replaceChildren(...[["", "All"], ["quote", "Quotes"], ["fact", "Facts"], ["poem", "Poems"]].map(([v, t]) =>
     h("button", { type: "button", "aria-pressed": String(v === only), onclick: () => { only = v; store.set("qv-shuffle-type", only); drawOnly(); load(); } }, t)));
   drawOnly();
 
@@ -933,7 +1158,8 @@ async function viewShuffle(_parts, params) {
 
 // ------------------------------------------------------------------ routing
 
-const routes = { new: viewCapture, library: viewLibrary, source: viewSource, quotes: viewQuotes, tags: viewTags, shuffle: viewShuffle };
+const routes = { new: viewCapture, library: viewLibrary, source: viewSource, quotes: viewQuotes, tags: viewTags, shuffle: viewShuffle,
+                 poems: viewPoems, poem: viewPoem, "add-poem": viewAddPoem };
 
 async function route() {
   shuffleCleanup?.(); shuffleCleanup = null;
@@ -941,7 +1167,8 @@ async function route() {
   const [name, ...parts] = path.split("/");
   const handler = routes[name] || viewCapture;
   for (const a of document.querySelectorAll("[data-nav]")) {
-    const on = a.dataset.nav === name || (a.dataset.nav === "library" && name === "source") || (a.dataset.nav === "tags" && name === "quotes");
+    const on = a.dataset.nav === name || (a.dataset.nav === "library" && name === "source") || (a.dataset.nav === "tags" && name === "quotes") ||
+      (a.dataset.nav === "poems" && (name === "poem" || name === "add-poem"));
     a.classList.toggle("on", on);
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }

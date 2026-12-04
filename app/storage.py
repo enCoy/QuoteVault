@@ -3,8 +3,8 @@
 this module keeps an in-memory index of them and re-reads any file that
 changes on disk.
 
-Each card in a file is a quote (someone's words) or a fact (a piece of
-information to remember)."""
+Each card in a file is a quote (someone's words), a fact (a piece of
+information to remember) or a poem (a whole poem, kept in its poet's file)."""
 from __future__ import annotations
 
 import os
@@ -21,13 +21,13 @@ import yaml
 from .text import ascii_fold, one_line
 
 KIND_DIRS = {"book": "books", "person": "people", "topic": "topics"}
-CARD_TYPES = ("quote", "fact")
+CARD_TYPES = ("quote", "fact", "poem")
 STATUSES = ("yes", "likely", "reader-posted", "suggestion", "candidate", "not found", "unchecked")
 
 # Order in which quote fields are written below the quote text.
-FIELD_ORDER = ("id", "type", "page", "source", "keyword", "tags", "note", "favorite", "lang",
+FIELD_ORDER = ("id", "type", "poem_title", "page", "source", "keyword", "tags", "note", "favorite", "lang",
                "added", "verified", "evidence", "suggestion", "original")
-EDITABLE = ("text", "type", "page", "source", "keyword", "tags", "note", "favorite", "lang",
+EDITABLE = ("text", "type", "poem_title", "page", "source", "keyword", "tags", "note", "favorite", "lang",
             "verified", "evidence", "suggestion", "original")
 
 _FIELD_RE = re.compile(r"^[-*]\s+([a-z_]+)\s*:\s*(.*)$")
@@ -38,7 +38,8 @@ _SEPARATORS = {"---", "***", "___"}
 class Quote:
     id: str
     text: str
-    type: str = "quote"      # "quote" or "fact"
+    type: str = "quote"      # "quote", "fact" or "poem"
+    poem_title: str = ""     # a poem's own title
     page: str = ""
     source: str = ""
     keyword: str = ""
@@ -140,12 +141,12 @@ def parse(text: str) -> tuple[dict, list[dict]]:
             s = ln.strip()
             m = _FIELD_RE.match(s)
             if s.startswith(">"):
-                quoted.append(re.sub(r"^>\s?", "", s))
+                quoted.append(re.sub(r"^>\s?", "", ln.lstrip()).rstrip())
             elif m and m.group(1) in FIELD_ORDER:
                 fields[m.group(1)] = m.group(2).strip()
             elif s and not s.startswith("#"):
                 plain.append(s)
-        body_text = "\n".join(quoted).strip()
+        body_text = "\n".join(quoted).strip("\n").rstrip()
         loose = " ".join(plain).strip()
         if not body_text:          # a quote typed by hand without the "> " marker
             body_text, loose = loose, ""
@@ -165,6 +166,7 @@ def quote_from_raw(raw: dict) -> Quote:
         id=raw.get("id", "").strip(),
         text=raw["text"],
         type=card_type if card_type in CARD_TYPES else "quote",
+        poem_title=raw.get("poem_title", ""),
         page=raw.get("page", ""),
         source=raw.get("source", ""),
         keyword=raw.get("keyword", ""),
@@ -201,8 +203,8 @@ def dump(src: Source) -> str:
                 value = "" if value == "quote" else value      # only facts are marked
             else:
                 value = one_line(str(value))
-            if name == "verified" and q.type == "fact":
-                continue                       # facts are not checked against sources
+            if name == "verified" and q.type != "quote":
+                continue                       # only quotes are checked against sources
             if value or name in ("id", "added", "verified"):
                 lines.append(f"- {name}: {value}")
         lines += ["", "---", ""]
@@ -436,7 +438,7 @@ class Library:
                     if verified and quote.verified != verified:
                         continue
                     if needle:
-                        hay = ascii_fold(" ".join([quote.text, quote.keyword, quote.note,
+                        hay = ascii_fold(" ".join([quote.text, quote.poem_title, quote.keyword, quote.note,
                                                    " ".join(quote.tags), s.title, s.author]))
                         if needle not in hay:
                             continue
@@ -495,10 +497,10 @@ def _apply(q: Quote, fields: dict) -> None:
             q.favorite = _to_bool(value)
         elif name == "type":
             if value not in CARD_TYPES:
-                raise ValueError("type must be 'quote' or 'fact'")
+                raise ValueError("type must be 'quote', 'fact' or 'poem'")
             q.type = value
         elif name == "text":
-            q.text = "\n".join(ln.rstrip() for ln in str(value).strip().split("\n"))
+            q.text = "\n".join(ln.rstrip() for ln in str(value).strip("\n").rstrip().split("\n"))
         elif name == "verified":
             if value not in STATUSES:
                 raise ValueError(f"verified must be one of {', '.join(STATUSES)}")

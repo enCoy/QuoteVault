@@ -16,6 +16,8 @@ It runs on your own Mac, uses local AI only, and is reachable from a phone on th
 - **Quotes and facts**: a card is either someone's words or a piece of information to remember.
 - **Shuffle mode** shows cards one at a time, from one book, person, topic or tag, or facts only, with an optional slideshow.
 - **Book and person details** (year, publisher, cover, life dates) are looked up for you.
+- **Poems**: find a whole poem by title, poet or a remembered line in PoetryDB and Wikisource (English and Turkish), or type it in. For poems those free sources lack, the app lists links to sites such as Poetry Foundation, Poets.org and Antoloji, where you read the poem and paste your own copy.
+- **Automatic backup**: if `library/` is a git repository (for example a private GitHub repository), every change is committed and pushed a few seconds later, and once more when the app closes.
 
 ## Requirements
 
@@ -68,6 +70,7 @@ Optional. Create `settings.json` in the project folder:
 | `contact` | An email or web address sent with lookups to Wikimedia and Open Library, which ask automated programs to identify themselves. Without it, Wikiquote, Wikisource and Wikipedia refuse the lookups. |
 | `google_books_key` | A free Google API key for the Books API. Without it, Google Books is usually over its shared quota. |
 | `library` | Where the cards are kept. Default: `library/` in the project folder. |
+| `backup` | `false` switches off the automatic commit and push of `library/`. |
 | `llm_model`, `embed_model`, `whisper_model` | Which local models to use. See `app/config.py` for all settings and defaults. |
 
 `settings.json` and `library/` are not part of this repository.

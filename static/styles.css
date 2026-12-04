@@ -301,3 +301,57 @@ dialog textarea { min-height: 7rem; resize: vertical; font-family: var(--serif);
   .card-inner { transition: none; }
   .mic.rec { animation: none; }
 }
+
+/* ------------------------------------------------------------------ poems */
+.poem-title { display: block; font: 700 1.15rem/1.3 var(--serif); text-decoration: none; margin-top: calc(var(--row) * .3); }
+.poem-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.card blockquote.poem-text { white-space: pre-wrap; font-size: 1.02rem; }
+.card:not(.big) blockquote.poem-text {
+  max-height: calc(var(--row) * 8); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.card.big .poem-title { font-size: 1.5rem; }
+.card.big blockquote.poem-text { font-size: clamp(1.05rem, .95rem + .6vw, 1.3rem); line-height: 1.9rem; }
+
+.poem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.poem-tile {
+  display: block; padding: 16px 18px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow);
+  text-decoration: none; min-width: 0; transition: transform .15s;
+}
+.poem-tile:hover { transform: translateY(-1px); }
+.poem-tile .t { font: 700 1.08rem/1.3 var(--serif); overflow-wrap: anywhere; }
+.poem-tile .fav { color: var(--gold); }
+.poem-tile .s { font-size: .84rem; color: var(--ink-soft); margin-top: 2px; }
+.poem-tile .l { font: italic .95rem/1.5 var(--serif); color: var(--ink-soft); margin-top: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.reader { max-width: 680px; margin: 10px auto 0; padding: clamp(24px, 5vw, 52px) clamp(22px, 6vw, 64px) 28px; background-image: none; }
+.reader header { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: start; margin-bottom: 26px; }
+.reader h1 { font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.3rem); margin: 0; }
+.reader .poet { grid-column: 1; font: italic 1.05rem var(--serif); color: var(--ink-soft); text-decoration: none; margin-top: 6px; }
+.reader .poet:hover { color: var(--ink); }
+.reader .star { grid-column: 2; grid-row: 1; font-size: 1.4rem; }
+.poem-body { font: 1.14rem/1.85 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reader footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.reader .keyword { font: 1.4rem var(--hand); color: var(--accent); }
+.reader .note { font: 1.05rem var(--hand); margin: 0; }
+.reader .meta { font-size: .84rem; color: var(--ink-soft); }
+.reader .meta a { color: inherit; }
+.reader .card-actions { margin: 0 -8px; }
+
+.add-poem { padding: 20px clamp(16px, 4vw, 28px) 22px; background-image: none; max-width: 820px; }
+textarea.poem-input { font: 1.05rem/1.7 var(--serif); min-height: 18rem; resize: vertical; white-space: pre-wrap; }
+.poem-results { display: grid; gap: 10px; margin-top: 14px; }
+.poem-result { padding: 12px 14px; border-radius: 10px; background: var(--field); border: 1px solid var(--line); }
+.poem-result .t { font: 700 1.02rem var(--serif); }
+.poem-result .s { font-size: .82rem; color: var(--ink-soft); }
+.poem-result .preview { font: italic .95rem/1.55 var(--serif); white-space: pre-wrap; margin-top: 8px; color: var(--ink-soft); }
+/* Poems keep their own line spacing, so their cards drop the ruled lines (the red line stays). */
+.card[data-type="poem"] .front { background-size: 100% 100%, 0 0; }
+html { background: var(--desk-2); }      /* long pages: no bare edge below the gradient */
+
+.poem-links { display: grid; gap: 8px; margin-top: 18px; }
+.poem-links h3 { font: 600 .74rem var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin: 0; }
+.poem-link { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); }
+.poem-link > div { min-width: 0; }
+.poem-link .t { font: 600 .98rem var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poem-link .s { font-size: .8rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

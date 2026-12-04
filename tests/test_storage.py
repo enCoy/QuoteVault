@@ -152,3 +152,61 @@ def test_facts_and_topics(lib, tmp_path):
     assert changed["type"] == "quote"
     with pytest.raises(ValueError):
         again.update_quote(fact["id"], {"type": "rumour"})
+
+
+def test_poem_keeps_stanzas_and_indentation(lib, tmp_path):
+    poet = lib.create_source("person", {"name": "Emily Dickinson"})
+    text = "Hope is the thing with feathers\n  That perches in the soul,\n\nAnd sings the tune without the words,\n  And never stops at all."
+    q = lib.add_quote("person", poet.slug, {"text": text, "type": "poem", "poem_title": "Hope",
+                                            "evidence": "PoetryDB — https://poetrydb.org/title/Hope"})
+    raw = (tmp_path / "people" / "Emily Dickinson.md").read_text(encoding="utf-8")
+    assert "- poem_title: Hope" in raw and "- verified:" not in raw
+    again = Library(tmp_path).quote(q["id"])
+    assert again["text"] == text and again["type"] == "poem" and again["poem_title"] == "Hope"
+    assert [x["id"] for x in Library(tmp_path).quotes(q="hope", card_type="poem")] == [q["id"]]
+
+
+def test_poem_text_from_wikisource_html():
+    from app.poems import poem_from_html
+    html = ('<style>.x{}</style><span id="ws-author">Robert Frost</span><span>Robert Frost</span>'
+            '<div class="poem"><p>Two roads diverged<sup class="reference">[1]</sup> in a yellow wood,<br />\n'
+            'And sorry I could not travel both<br />\n<br />\nThen took the other<br />\n</p></div>')
+    text, author = poem_from_html(html)
+    assert author == "Robert Frost"
+    assert text == "Two roads diverged in a yellow wood,\nAnd sorry I could not travel both\n\nThen took the other"
+
+
+def test_poem_text_from_scanned_book_layout():
+    from app.poems import poem_from_html
+    html = ('<div class="ws-header ws-noexport"><p>Rewards and Fairies<br/>Kipling</p></div>'
+            '<div class="wst-center"><p><span>IF—</span></p></div>'
+            '<div class="wst-block-center"><p><span class="smallcaps">If</span> you can keep your head<br />\n'
+            '<span class="wst-gap __gap"></span>Are losing theirs<span class="pagenum ws-pagenum">181</span><br />\n'
+            'If you can trust yourself<sup class="reference">[1]</sup>\n</p>'
+            '<p>If you can dream<br />Second line</p></div>')
+    text, _ = poem_from_html(html)
+    assert text == "If you can keep your head\n    Are losing theirs\nIf you can trust yourself\n\nIf you can dream\nSecond line"
+
+
+def test_backup_commits_and_pushes(tmp_path, monkeypatch):
+    import subprocess
+    from app import backup
+    remote, lib_dir = tmp_path / "remote.git", tmp_path / "lib"
+    run = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+    run("init", "-q", "--bare", str(remote))
+    run("init", "-q", "-b", "main", str(lib_dir))
+    for k, v in (("user.name", "t"), ("user.email", "t@example.com")):
+        run("config", k, v, cwd=lib_dir)
+    run("remote", "add", "origin", str(remote), cwd=lib_dir)
+    (lib_dir / "README.md").write_text("x")
+    run("add", "-A", cwd=lib_dir); run("commit", "-qm", "init", cwd=lib_dir); run("push", "-q", "-u", "origin", "main", cwd=lib_dir)
+    monkeypatch.setattr(backup, "LIBRARY", lib_dir)
+    lib = Library(lib_dir)
+    lib.add_quote("person", lib.create_source("person", {"name": "Nâzım Hikmet"}).slug,
+                  {"text": "Yaşamak bir ağaç gibi", "type": "poem", "poem_title": "Davet"})
+    assert backup.run()["error"] == ""
+    log = subprocess.run(["git", "-C", str(remote), "log", "-1", "--format=%s"], capture_output=True, text=True).stdout
+    assert log.strip() == "Update Nâzım Hikmet"
+    assert backup.run()["error"] == ""                       # nothing new: no empty commit
+    count = subprocess.run(["git", "-C", str(remote), "rev-list", "--count", "HEAD"], capture_output=True, text=True).stdout
+    assert count.strip() == "2"

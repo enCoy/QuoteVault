@@ -4,7 +4,7 @@ Written on 2026-11-18. Nothing here is built yet. Ordered by how much it would h
 
 ## Protect and finish what exists
 
-- **Backups.** The library is plain files in `library/` with no history. Keep the folder in iCloud Drive or under version control, so one bad edit or a lost Mac does not lose the cards. iCloud would also make the cards readable on the phone when the Mac is off.
+- ~~**Backups.**~~ Done on 2026-12-04: `library/` is a private GitHub repository, backed up automatically after every change. Still open: reading the cards on the phone when the Mac is off. Original note: the library was plain files in `library/` with no history. Keep the folder in iCloud Drive or under version control, so one bad edit or a lost Mac does not lose the cards. iCloud would also make the cards readable on the phone when the Mac is off.
 - **Faster online check.** The check waits for the slowest source, up to 14 seconds. Show each source's answer as it arrives, so most checks feel instant.
 - **Microphone and phone, still untested.** Nobody has yet confirmed that macOS asks for microphone permission in the Mac app, or run the phone setup (`scripts/setup-phone-https.sh`).
 - **Tag suggestions.** The local model reuses existing tags too readily, even when they fit poorly.

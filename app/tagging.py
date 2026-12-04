@@ -34,3 +34,15 @@ def clean(suggested, existing: list[str]) -> list[str]:
         if t not in out:
             out.append(t)
     return out[:MAX_TAGS]
+
+
+_SCHEMA = {"type": "object", "properties": {"tags": {"type": "array", "items": {"type": "string"}}}, "required": ["tags"]}
+
+
+def suggest(text: str, existing: list[str]) -> list[str]:
+    """Tags for a long text such as a poem, without touching the text itself."""
+    from . import llm
+    answer = llm.chat_json(
+        "You are given a poem or passage. " + INSTRUCTIONS + ' Answer with JSON: {"tags": ["<tag>", ...]}.',
+        f"{existing_line(existing)}\n\nText:\n{text[:2500]}", _SCHEMA)
+    return clean((answer or {}).get("tags"), existing)

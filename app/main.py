@@ -2,17 +2,25 @@
 from __future__ import annotations
 
 import subprocess
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import books, crosscheck, llm, people, textfix, transcribe, verify
+from . import backup, books, crosscheck, llm, people, poems, tagging, textfix, transcribe, verify
 from .config import CERT_DIR, LIBRARY, ROOT, SETTINGS
 from .storage import KIND_DIRS, Library
 
-app = FastAPI(title="Quote Vault", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def _lifespan(_app):
+    backup.schedule(5)        # picks up cards edited by hand while the app was closed
+    yield
+    backup.flush()
+
+
+app = FastAPI(title="Quote Vault", docs_url=None, redoc_url=None, lifespan=_lifespan)
 _library: Library | None = None
 
 
@@ -38,6 +46,10 @@ async def _bad_request(_: Request, exc: ValueError):
 @app.middleware("http")
 async def _no_stale_files(request: Request, call_next):
     response = await call_next(request)
+    if request.method in ("POST", "PATCH", "DELETE") and response.status_code < 400 and \
+            request.url.path.startswith(("/api/quotes", "/api/sources", "/api/poems", "/api/recheck")) and \
+            not request.url.path.startswith(("/api/poems/search", "/api/poems/links", "/api/poems/tags")):
+        backup.schedule()     # something in the library changed
     if not request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
@@ -87,6 +99,7 @@ def overview():
         "names": L.names(),
         "total": sum(len(s.quotes) for s in L.sources()),
         "facts": sum(q.type == "fact" for s in L.sources() for q in s.quotes),
+        "poems": sum(q.type == "poem" for s in L.sources() for q in s.quotes),
     }
 
 
@@ -128,6 +141,11 @@ def list_quotes(kind: str | None = None, slug: str | None = None, tag: str | Non
 @app.post("/api/quotes")
 def add_quote(kind: str = Body(...), slug: str = Body(...), fields: dict = Body(...)):
     return lib().add_quote(_kind(kind), slug, fields)
+
+
+@app.get("/api/quotes/{qid}")
+def get_quote(qid: str):
+    return lib().quote(qid)
 
 
 @app.patch("/api/quotes/{qid}")
@@ -180,7 +198,7 @@ def check_quote(qid: str):
     """Run the web check on a saved quote and store the outcome on it."""
     L = lib()
     q = L.quote(qid)
-    if q["type"] == "fact":       # the check compares wording with sources; a fact has no wording to match
+    if q["type"] != "quote":      # the check compares a quote's wording with sources; facts and poems skip it
         return {"quote": q, "outcome": "skipped"}
     q, outcome = _check_saved(L, q)
     return {"quote": q, "outcome": outcome}
@@ -192,7 +210,7 @@ def crosscheck_quote(qid: str):
     L = lib()
     q = L.quote(qid)
     src = L.source(q["kind"], q["slug"])
-    if q["lang"] != "tr" or q["type"] == "fact":
+    if q["lang"] != "tr" or q["type"] != "quote":
         return {"quote": q, "outcome": "skipped", "note": "Only Turkish quotes are cross-checked."}
     if str(src.meta.get("original_language") or "").lower() in ("tr", "turkish", "türkçe"):
         return {"quote": q, "outcome": "skipped", "note": "This work was written in Turkish."}
@@ -216,6 +234,47 @@ def recheck(limit: int = Body(8, embed=True)):
             return {"checked": done, "remaining": len(pending) - done, "online": False}
         done += 1
     return {"checked": done, "remaining": len(pending) - done, "online": True}
+
+
+# --------------------------------------------------------------------- poems
+
+@app.get("/api/poems/search")
+def search_poems(title: str = "", author: str = "", words: str = ""):
+    """Full poem texts from PoetryDB and Wikisource matching a title, poet and/or remembered line."""
+    return poems.search(title, author, words)
+
+
+@app.get("/api/poems/links")
+def poem_links(title: str = "", author: str = "", words: str = ""):
+    """Links to the poem on other poetry sites, to read there and paste in."""
+    return poems.links(title, author, words)
+
+
+@app.get("/api/backup")
+def backup_status():
+    return backup.status()
+
+
+@app.post("/api/backup")
+def backup_now():
+    return backup.run()
+
+
+@app.post("/api/poems/tags")
+def poem_tags(text: str = Body(..., embed=True)):
+    return {"tags": tagging.suggest(text, [t["tag"] for t in lib().tags()])}
+
+
+@app.post("/api/poems")
+def add_poem(poet: str = Body(...), fields: dict = Body(...)):
+    """Save a poem in its poet's file, creating that file if the poet is new."""
+    L = lib()
+    poet = poet.strip() or "Unknown poet"
+    src = L.find_source("person", poet) or L.create_source("person", {"name": poet})
+    text = str(fields.get("text") or "")
+    fields = {**fields, "type": "poem",
+              "lang": fields.get("lang") or textfix.detect_lang(text)}
+    return L.add_quote("person", src.slug, fields)
 
 
 # ------------------------------------------------------------------- lookups

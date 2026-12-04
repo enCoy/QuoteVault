@@ -161,6 +161,11 @@ def main() -> None:
     finally:
         for server in servers:
             server.should_exit = True
+        try:                     # a change made in the last seconds is still backed up
+            from . import backup
+            backup.flush()
+        except Exception as e:
+            print(f"Quote Vault: backup on exit failed: {e!r}", file=sys.stderr, flush=True)
         time.sleep(0.4)          # the watcher started in start_ollama() stops the model server
 
 

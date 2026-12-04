@@ -21,7 +21,9 @@ DEFAULTS = {
     "embed_model": "bge-m3",     # compares sentences by meaning; empty = cross-language check uses the LLM only
     "whisper_model": "mlx-community/whisper-large-v3-turbo",
     "contact": "",            # contact detail Wikimedia asks automated clients to send; empty = not sent
-    "google_books_key": "",   # optional free Google API key; without it Google Books is often over quota
+    "google_books_key": "",
+    "backup": True,             # commit and push library/ to its git repository after changes
+    "backup_delay": 30,         # seconds to wait after the last change before backing up   # optional free Google API key; without it Google Books is often over quota
 }
 
 
