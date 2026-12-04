@@ -102,3 +102,15 @@ def embed(texts: list[str], timeout: float = 90.0) -> list[list[float]] | None:
         return vectors if len(vectors) == len(texts) else None
     except (httpx.HTTPError, ValueError, KeyError):
         return None
+
+
+def warm_up() -> None:
+    """Load the language model into memory without asking it anything."""
+    model = SETTINGS["llm_model"]
+    if not _has(model):
+        return
+    try:
+        httpx.post(_url("/api/generate"), json={"model": model, "keep_alive": SETTINGS.get("llm_keep_alive", "5m")},
+                   timeout=120)
+    except httpx.HTTPError:
+        pass

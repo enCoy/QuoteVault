@@ -58,7 +58,7 @@ async def _no_stale_files(request: Request, call_next):
     response = await call_next(request)
     if request.method in ("POST", "PATCH", "DELETE") and response.status_code < 400 and \
             request.url.path.startswith(("/api/quotes", "/api/sources", "/api/poems", "/api/recheck", "/api/daily/settings")) and \
-            not request.url.path.startswith(("/api/poems/search", "/api/poems/links", "/api/poems/tags")):
+            not request.url.path.startswith(("/api/poems/search", "/api/poems/links", "/api/poems/tags", "/api/tags/suggest", "/api/warmup")):
         backup.schedule()     # something in the library changed
     if not request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-cache"
@@ -165,7 +165,38 @@ def list_quotes(kind: str | None = None, slug: str | None = None, tag: str | Non
 
 @app.post("/api/quotes")
 def add_quote(kind: str = Body(...), slug: str = Body(...), fields: dict = Body(...)):
-    return lib().add_quote(_kind(kind), slug, fields)
+    q = lib().add_quote(_kind(kind), slug, fields)
+    _tag_later(q)
+    return q
+
+
+def _tag_later(q: dict) -> None:
+    """A card saved without tags gets suggested ones a few seconds later, in the background."""
+    if q["tags"] or not llm.available():
+        return
+
+    def run():
+        L = lib()
+        try:
+            current = L.quote(q["id"])
+        except KeyError:
+            return
+        if current["tags"]:
+            return                                   # tagged by hand in the meantime
+        text = "\n".join(x for x in (current.get("poem_title"), current["text"]) if x)
+        tags = tagging.suggest(text, [t["tag"] for t in L.tags()])
+        if tags:
+            L.update_quote(q["id"], {"tags": tags})
+            backup.schedule()
+
+    threading.Thread(target=lambda: _quietly(run), daemon=True).start()
+
+
+@app.post("/api/warmup")
+def warm_up():
+    """Load the local model now, so the first suggestion does not wait for it."""
+    threading.Thread(target=lambda: _quietly(llm.warm_up), daemon=True).start()
+    return {"ok": True}
 
 
 @app.get("/api/quotes/{qid}")
@@ -307,7 +338,8 @@ def backup_now():
     return backup.run()
 
 
-@app.post("/api/poems/tags")
+@app.post("/api/tags/suggest")
+@app.post("/api/poems/tags")         # older name, kept
 def poem_tags(text: str = Body(..., embed=True)):
     return {"tags": tagging.suggest(text, [t["tag"] for t in lib().tags()])}
 
@@ -321,7 +353,9 @@ def add_poem(poet: str = Body(...), fields: dict = Body(...)):
     text = str(fields.get("text") or "")
     fields = {**fields, "type": "poem",
               "lang": fields.get("lang") or textfix.detect_lang(text)}
-    return L.add_quote("person", src.slug, fields)
+    q = L.add_quote("person", src.slug, fields)
+    _tag_later(q)
+    return q
 
 
 # ------------------------------------------------------------------- lookups

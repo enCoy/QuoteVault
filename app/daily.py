@@ -30,7 +30,7 @@ from rapidfuzz import fuzz
 from . import llm
 from .config import USER_AGENT
 from .storage import Library
-from .text import ascii_fold
+from .text import ascii_fold, plain
 
 CACHE_DIR = Path.home() / "Library" / "Application Support" / "Quote Vault"
 OCCASIONS = Path(__file__).parent / "data" / "occasions.json"
@@ -157,7 +157,7 @@ def occasion_kinds() -> dict:
 # ---------------------------------------------------------- matching by meaning
 
 def _card_text(q: dict) -> str:
-    parts = [q.get("poem_title") or "", q["text"][:1500], ", ".join(q.get("tags") or []), q.get("keyword") or ""]
+    parts = [q.get("poem_title") or "", plain(q["text"])[:1500], ", ".join(q.get("tags") or []), q.get("keyword") or ""]
     return "\n".join(p for p in parts if p)
 
 

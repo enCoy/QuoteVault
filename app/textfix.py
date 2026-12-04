@@ -137,8 +137,15 @@ _FIX = {
 
 
 def process(text: str, lang: str = "auto", existing_tags: list[str] | None = None) -> dict:
-    """Detect the language, propose a corrected text and suggest tags."""
+    """Detect the language, propose a corrected text and suggest tags.
+    Bold and italic marks are taken out first and put back around the same words afterwards."""
+    from .text import restore_marks, split_marks
     text = text.strip()
+    bare, marks = split_marks(text)
+    if marks:
+        result = process(bare, lang, existing_tags)
+        fixed = restore_marks(bare, result["corrected"], marks)
+        return {**result, "original": text, "corrected": fixed, "changed": fixed != text}
     existing_tags = existing_tags or []
     lang = lang if lang in ("tr", "en") else detect_lang(text)
     result = {"lang": lang, "original": text, "corrected": text, "changed": False,
@@ -149,7 +156,7 @@ def process(text: str, lang: str = "auto", existing_tags: list[str] | None = Non
     result.update(corrected=base, changed=base != text)
     system = (f"{_FIX[lang]} {tagging.INSTRUCTIONS} "
               'Answer with JSON: {"corrected": "<the quotation>", "tags": ["<tag>", ...]}.')
-    answer = llm.chat_json(system, f"{tagging.existing_line(existing_tags)}\n\nQuotation:\n{base}", _SCHEMA)
+    answer = llm.chat_json(system, f"Quotation:\n{base}", _SCHEMA)
     if answer is None:
         return result
     result["llm"] = True

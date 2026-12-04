@@ -108,6 +108,23 @@ function markChanges(before, after) {
   return out;
 }
 
+// --------------------------------------------------------- bold and italic
+
+// Text is stored the Markdown way: **bold** and *italic*. These show it, and strip it.
+const EMPHASIS = /\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=\S)(.+?)(?<=\S)\*/g;
+function rich(text) {
+  const out = [];
+  let last = 0;
+  for (const m of (text || "").matchAll(EMPHASIS)) {
+    out.push(text.slice(last, m.index));
+    out.push(m[1] != null ? h("strong", {}, m[1]) : h("em", {}, m[2]));
+    last = m.index + m[0].length;
+  }
+  out.push((text || "").slice(last));
+  return out;
+}
+const plainText = (text) => (text || "").replace(EMPHASIS, (_, b, i) => (b != null ? b : i));
+
 // ------------------------------------------------------------------ dialogs
 
 function openDialog(title, build) {
@@ -263,12 +280,12 @@ const allTags = () => (state.overview ? state.overview.tags.map((t) => t.tag) : 
 
 function editQuoteDialog(q) {
   return openDialog("Edit card", (form, close) => {
-    const text = h("textarea", { value: q.text });
+    const text = h("textarea", { value: q.text, dataset: { rich: "" } });
     const where = h("input", { value: q[whereField(q.kind)] });
     const poemTitle = h("input", { value: q.poem_title || "" });
     const type = h("select", {}, [["quote", "Quote"], ["fact", "Fact"], ["poem", "Poem"]].map(([v, t]) => h("option", { value: v, selected: q.type === v }, t)));
     const keyword = h("input", { class: "hand", value: q.keyword });
-    const note = h("input", { value: q.note });
+    const note = h("input", { value: q.note, dataset: { rich: "" } });
     const original = h("input", { value: q.original });
     const lang = h("select", {}, [["tr", "Turkish"], ["en", "English"]].map(([v, t]) => h("option", { value: v, selected: q.lang === v }, t)));
     const tags = tagEditor(q.tags, allTags);
@@ -285,6 +302,15 @@ function editQuoteDialog(q) {
       h("div", { class: "fields", style: "margin-top:0" },
         field("Kind of card", type), field(whereText(q.kind), where), field("My keyword", keyword), field("Language", lang)),
       field("Note", note), group("Tags", tags.el),
+      state.status.llm ? h("div", { class: "row" }, (() => {
+        const btn = h("button", { class: "btn", type: "button", onclick: async () => {
+          btn.disabled = true; btn.textContent = "Choosing tags…";
+          try { tags.set((await api("/api/tags/suggest", { body: { text: [poemTitle.value, text.value].filter(Boolean).join("\n") } })).tags); }
+          catch (e) { toast(e.message); }
+          btn.disabled = false; btn.textContent = "Suggest tags again";
+        } }, "Suggest tags again");
+        return btn;
+      })(), h("span", { class: "hint" }, "Replaces the tags above with fresh suggestions; you can still change them before saving.")) : null,
       q.original || q.lang === "tr" ? field("English original", original) : null, error,
       h("div", { class: "row end" },
         h("button", { class: "btn", type: "button", onclick: () => close(null) }, "Cancel"),
@@ -336,8 +362,8 @@ function resolveDialog(q) {
   if (q.verified === "suggestion") {
     return openDialog("Did you mean…?", (form, close) => {
       form.append(
-        h("div", { class: "note-box" }, h("div", { class: "title" }, "Your card"), h("span", { class: "say" }, q.text)),
-        h("div", { class: "note-box warn" }, h("div", { class: "title" }, "The source has"), markChanges(q.text, q.suggestion),
+        h("div", { class: "note-box" }, h("div", { class: "title" }, "Your card"), h("span", { class: "say" }, rich(q.text))),
+        h("div", { class: "note-box warn" }, h("div", { class: "title" }, "The source has"), markChanges(plainText(q.text), q.suggestion),
           ev ? h("div", { class: "hint" }, ev) : null),
         h("div", { class: "row end" },
           h("button", { class: "btn quiet", type: "button", title: "The source is about something else", onclick: async () => close(await patch(wrongMatch(q))) }, "Wrong match"),
@@ -348,7 +374,7 @@ function resolveDialog(q) {
   }
   return openDialog("Is this the original passage?", (form, close) => {
     form.append(
-      h("div", { class: "note-box" }, h("div", { class: "title" }, "Your card"), h("span", { class: "say" }, q.text)),
+      h("div", { class: "note-box" }, h("div", { class: "title" }, "Your card"), h("span", { class: "say" }, rich(q.text))),
       h("div", { class: "note-box warn" }, h("div", { class: "title" }, "English passage found"), h("span", { class: "say" }, q.original),
         ev ? h("div", { class: "hint" }, ev) : null),
       h("p", { class: "hint", style: "margin:0" }, "Confirming marks the card as likely genuine and keeps the English sentence on its back. It does not check the Turkish wording."),
@@ -405,7 +431,7 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
         isFact ? h("span", { class: "badge" }, label) : h("span", { class: `dot ${q.verified.replace(" ", "-")}`, title: STATUS[q.verified] }),
         h("a", { class: "where", href: sourceHref(q.kind, q.slug), onclick: (e) => e.stopPropagation() }, q.title), star),
       q.type === "poem" ? h("a", { class: "poem-title", href: `#/poem/${q.id}`, onclick: (e) => e.stopPropagation() }, q.poem_title || "Untitled") : null,
-      h("blockquote", { class: q.type === "poem" ? "poem-text" : null }, big ? h("span", {}, q.text) : q.text), by,
+      h("blockquote", { class: q.type === "poem" ? "poem-text" : null }, big ? h("span", {}, rich(q.text)) : rich(q.text)), by,
       !isFact && ["suggestion", "candidate"].includes(q.verified)
         ? h("button", { class: "flag", type: "button", onclick: async (e) => { e.stopPropagation(); update(await resolveDialog(q)); } },
             q.verified === "suggestion" ? "Did you mean…? A source words this differently." : "Possible English original found. Have a look.")
@@ -417,7 +443,7 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
       h("div", { class: "card-head" }, h("span", { class: "where" }, q.added ? `Added ${q.added}` : ""), h("span", {}, (q.lang || "").toUpperCase())),
       h("div", { class: `keyword${q.keyword ? "" : " none"}` }, q.keyword || "no keyword"),
       h("div", { class: "chips" }, q.tags.map((t) => h("a", { class: "chip", href: `#/quotes?tag=${enc(t)}`, onclick: (e) => e.stopPropagation() }, t))),
-      q.note ? [h("div", { class: "label" }, "Note"), h("p", { class: "note" }, q.note)] : null,
+      q.note ? [h("div", { class: "label" }, "Note"), h("p", { class: "note" }, rich(q.note))] : null,
       q.original ? [h("div", { class: "label" }, "English original"), h("p", { class: "original" }, q.original)] : null,
       h("div", { class: "spacer" }),
       isFact ? h("div", { class: "meta" }, label, q.type === "poem" && ev ? [" · from ", ev] : null) : h("div", { class: "meta" }, STATUS[q.verified], ev ? [" · ", ev] : null,
@@ -521,7 +547,7 @@ async function viewCapture() {
       : (state.status.llm ? "Tidy fixes Turkish letters and typos, suggests tags, and checks the quote online." : "Check looks the quote up online.");
   }
 
-  const text = h("textarea", { class: "quote", rows: 5, placeholder: "Type the sentence you highlighted…", "aria-label": "Quote" });
+  const text = h("textarea", { class: "quote", dataset: { rich: "" }, rows: 5, placeholder: "Type the sentence you highlighted…", "aria-label": "Quote" });
   text.setAttribute("spellcheck", "false");     // the app does its own tidy-up; red underlines on Turkish are noise
   const grow = () => { text.style.height = "auto"; text.style.height = `${text.scrollHeight + 2}px`; };
   text.addEventListener("input", () => { grow(); if (text.value.trim() !== checkedText) { check = null; choice = ""; drawReview(); } });
@@ -532,8 +558,25 @@ async function viewCapture() {
     h("button", { type: "button", "aria-pressed": String(v === lang), onclick: () => { lang = v; drawLang(); remember(); } }, t)));
 
   const keyword = h("input", { class: "hand", placeholder: "one word for the back" });
-  const note = h("input", { placeholder: "your own thought" });
+  const note = h("input", { placeholder: "your own thought", dataset: { rich: "" } });
   const tags = tagEditor([], allTags);
+
+  // Tags are suggested by themselves a moment after you stop typing, as long as the tag box is empty.
+  const tagHint = h("span", { class: "hint tag-hint" });
+  let tagTimer = 0, tagAsked = "";
+  const autoTags = async () => {
+    const body = text.value.trim();
+    if (!state.status.llm || body.length < 15 || tags.get().length || body === tagAsked) return;
+    tagAsked = body;
+    tagHint.replaceChildren(h("span", { class: "spin" }), "Suggesting tags…");
+    try {
+      const r = await api("/api/tags/suggest", { body: { text: body } });
+      if (!tags.get().length && r.tags.length) { tags.add(r.tags); tagHint.textContent = "Suggested; change them if you like."; }
+      else tagHint.textContent = "";
+    } catch (e) { tagHint.textContent = ""; }
+  };
+  text.addEventListener("input", () => { clearTimeout(tagTimer); tagTimer = setTimeout(autoTags, 1800); });
+  text.addEventListener("blur", () => { clearTimeout(tagTimer); autoTags(); });
   const star = h("button", { class: "star", type: "button", title: "Favorite", "aria-label": "Favorite", style: "font-size:1.5rem",
     onclick: () => { favorite = !favorite; star.classList.toggle("on", favorite); star.setAttribute("aria-pressed", String(favorite)); } }, "★");
 
@@ -605,7 +648,7 @@ async function viewCapture() {
       if (mine !== runId) return;
       detected = p.lang;
       if (p.changed) { tidied = { original: body, corrected: p.corrected }; text.value = p.corrected; grow(); }
-      if (p.tags.length) tags.add(p.tags);
+      if (p.tags.length && !tags.get().length) tags.add(p.tags);   // keep tags already suggested or typed
     } catch (e) { /* the web check still runs on what was typed */ }
     if (mine === runId) { busy = ""; drawReview(); await runCheck(); }
   }
@@ -632,8 +675,12 @@ async function viewCapture() {
       favorite = false; star.classList.remove("on");
       check = null; tidied = null; checkedText = ""; choice = ""; detected = ""; busy = "";
       grow(); drawReview();
+      tagHint.textContent = ""; tagAsked = "";
       const card = quoteCard(q);
       recent.prepend(card);
+      if (!q.tags.length && state.status.llm) setTimeout(async () => {    // tags are added in the background
+        try { const u = await api(`/api/quotes/${q.id}`); if (u.tags.length) card.update(u); } catch (e) { /* gone */ }
+      }, 8000);
       recentTitle.hidden = false;
       toast(`Saved to ${q.title}.`);
       loadOverview();
@@ -646,6 +693,7 @@ async function viewCapture() {
   const recent = h("div", { class: "cards" });
 
   drawSource(); drawLang(); drawType();
+  if (state.status.llm) api("/api/warmup", { method: "POST" }).catch(() => {});   // load the model while you type
   mount(h("div", { class: "capture" },
     h("div", { class: "paper" },
       h("div", { class: "top" }, seg, select, addBtn),
@@ -654,7 +702,7 @@ async function viewCapture() {
       review,
       h("div", { class: "fields" }, h("label", { class: "field" }, whereLabel, where), field("My keyword", keyword)),
       h("div", { class: "fields" }, field("Note", note)),
-      h("div", { class: "fields" }, group("Tags", tags.el)),
+      h("div", { class: "fields" }, group("Tags", tags.el)), tagHint,
       h("div", { class: "row end", style: "margin-top:18px" },
         tidyHint, tidyBtn,
         h("button", { class: "btn primary", type: "button", onclick: save }, "Save card"))),
@@ -835,7 +883,7 @@ function summaryBox(kind, src, refresh) {
   const newer = src.count - (m.summary_cards || 0);
   const edit = async () => {
     const text = await openDialog("Edit the summary", (form, close) => {
-      const area = h("textarea", { value: m.summary, rows: 12 });
+      const area = h("textarea", { value: m.summary, rows: 12, dataset: { rich: "" } });
       form.append(field("Summary", area), h("p", { class: "hint", style: "margin:0" }, "Leave an empty line between paragraphs."),
         h("div", { class: "row end" }, h("button", { class: "btn", type: "button", onclick: () => close(null) }, "Cancel"),
           h("button", { class: "btn primary", type: "button", onclick: () => close(area.value) }, "Save")));
@@ -851,7 +899,7 @@ function summaryBox(kind, src, refresh) {
   };
   box.append(
     h("h2", {}, `What ${what} meant to you`),
-    h("div", { class: "summary-text" }, m.summary.split(/\n\s*\n/).map((para) => h("p", {}, para))),
+    h("div", { class: "summary-text" }, m.summary.split(/\n\s*\n/).map((para) => h("p", {}, rich(para)))),
     (m.summary_themes || []).length ? h("div", { class: "chips" }, m.summary_themes.map((t) => h("span", { class: "chip" }, t))) : null,
     passages.length ? h("div", { class: "summary-passages" }, h("div", { class: "label" }, "Passages that capture it"),
       passages.map((q) => h("blockquote", {}, q.type === "poem" ? q.poem_title : q.text.length > 220 ? `${q.text.slice(0, 220)}…` : q.text))) : null,
@@ -914,7 +962,7 @@ async function viewPoems(_parts, params) {
   const tile = (q) => h("a", { class: "poem-tile", href: `#/poem/${q.id}` },
     h("div", { class: "t" }, q.poem_title || "Untitled", q.favorite ? h("span", { class: "fav" }, " ★") : null),
     h("div", { class: "s" }, q.author),
-    h("div", { class: "l" }, firstLine(q.text)));
+    h("div", { class: "l" }, plainText(firstLine(q.text))));
   const sortSeg = h("div", { class: "seg", role: "group", "aria-label": "Sort" },
     [["title", "By title"], ["poet", "By poet"]].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(v === sortBy),
       onclick: () => { location.hash = v === "poet" ? "#/poems?by=poet" : "#/poems"; } }, t)));
@@ -943,11 +991,11 @@ async function viewPoem(parts) {
           h("a", { class: "poet", href: sourceHref(q.kind, q.slug) }, q.author || q.title),
           h("button", { class: `star${q.favorite ? " on" : ""}`, type: "button", "aria-label": "Favorite", "aria-pressed": String(q.favorite),
             onclick: async () => { q = await api(`/api/quotes/${q.id}`, { method: "PATCH", body: { fields: { favorite: !q.favorite } } }); draw(); } }, "★")),
-        h("div", { class: "poem-body" }, q.text),
+        h("div", { class: "poem-body" }, rich(q.text)),
         h("footer", {},
           q.tags.length ? h("div", { class: "chips" }, q.tags.map((t) => h("a", { class: "chip", href: `#/quotes?tag=${enc(t)}` }, t))) : null,
           q.keyword ? h("div", { class: "keyword" }, q.keyword) : null,
-          q.note ? h("p", { class: "note" }, q.note) : null,
+          q.note ? h("p", { class: "note" }, rich(q.note)) : null,
           h("div", { class: "meta" }, ev ? ["From ", ev] : (q.source ? `From ${q.source}` : "Typed in by hand"), q.added ? ` · added ${q.added}` : ""),
           h("p", { class: "hint", style: "margin:0" }, "Your copy is backed up to your private GitHub repository with the rest of your library."),
           h("div", { class: "card-actions" },
@@ -1025,7 +1073,7 @@ async function viewAddPoem() {
   const datalistId = "poets-list";
   const pPoet = h("input", { autocomplete: "off", list: datalistId });
   const poets = h("datalist", { id: datalistId }, people.map((n) => h("option", { value: n })));
-  const pText = h("textarea", { class: "poem-input", rows: 14, placeholder: "Paste or type the poem. Leave an empty line between stanzas." });
+  const pText = h("textarea", { class: "poem-input", dataset: { rich: "" }, rows: 14, placeholder: "Paste or type the poem. Leave an empty line between stanzas." });
   pText.setAttribute("spellcheck", "false");
   pText.addEventListener("input", () => { if (fromWeb && pText.value.trim() !== fromWeb.text) { fromWeb = null; drawOrigin(); } });
   const origin = h("div", { class: "hint" });
@@ -1044,7 +1092,7 @@ async function viewAddPoem() {
     setTimeout(() => pText.focus(), 300);
   }
   const keyword = h("input", { class: "hand", placeholder: "one word for it" });
-  const note = h("input", { placeholder: "your own thought" });
+  const note = h("input", { placeholder: "your own thought", dataset: { rich: "" } });
   const tags = tagEditor([], allTags);
   let favorite = false;
   const star = h("button", { class: "star", type: "button", "aria-label": "Favorite", style: "font-size:1.5rem",
@@ -1052,7 +1100,7 @@ async function viewAddPoem() {
   const tagBtn = h("button", { class: "btn", type: "button", hidden: !state.status.llm, onclick: async () => {
     if (!pText.value.trim()) { pText.focus(); return; }
     tagBtn.disabled = true; tagBtn.textContent = "Choosing tags…";
-    try { tags.add((await api("/api/poems/tags", { body: { text: pText.value } })).tags); } catch (e) { toast(e.message); }
+    try { tags.add((await api("/api/tags/suggest", { body: { text: pText.value } })).tags); } catch (e) { toast(e.message); }
     tagBtn.disabled = false; tagBtn.textContent = "Suggest tags";
   } }, "Suggest tags");
 
@@ -1250,10 +1298,16 @@ document.getElementById("search").addEventListener("submit", (e) => {
 
 // A small bar of Turkish letters under whichever text box has the cursor. Clicking a letter
 // types it at the cursor without taking the focus away, so undo (⌘Z) keeps working.
+// In boxes whose text is shown formatted (quote, note, poem, summary) it also has B and I,
+// which make the selected words bold or italic; ⌘B and ⌘I do the same.
 (() => {
   const LETTERS = ["ç", "ğ", "ı", "ö", "ş", "ü", "Ç", "Ğ", "İ", "Ö", "Ş", "Ü"];
   const TEXT_TYPES = new Set(["text", "search", ""]);
-  const bar = h("div", { class: "tr-keys", role: "toolbar", "aria-label": "Turkish letters", hidden: true },
+  const styles = h("span", { class: "styles" },
+    h("button", { type: "button", tabindex: -1, class: "fmt", dataset: { mark: "**" }, "aria-label": "Bold (⌘B)", title: "Bold (⌘B)" }, h("strong", {}, "B")),
+    h("button", { type: "button", tabindex: -1, class: "fmt", dataset: { mark: "*" }, "aria-label": "Italic (⌘I)", title: "Italic (⌘I)" }, h("em", {}, "I")),
+    h("span", { class: "gap" }));
+  const bar = h("div", { class: "tr-keys", role: "toolbar", "aria-label": "Turkish letters", hidden: true }, styles,
     LETTERS.map((ch, i) => [i === 6 ? h("span", { class: "gap" }) : null,
       h("button", { type: "button", tabindex: -1, "aria-label": `Type ${ch}` }, ch)]));
   document.body.append(bar);
@@ -1268,6 +1322,7 @@ document.getElementById("search").addEventListener("submit", (e) => {
     const host = target.closest("dialog") || document.body;
     if (bar.parentElement !== host) host.append(bar);
     const r = target.getBoundingClientRect();
+    styles.hidden = !("rich" in target.dataset);
     bar.hidden = false;
     const w = bar.offsetWidth, hgt = bar.offsetHeight;
     const below = r.bottom + 6 + hgt <= window.innerHeight;
@@ -1282,12 +1337,48 @@ document.getElementById("search").addEventListener("submit", (e) => {
   });
   for (const ev of ["input", "scroll", "resize"]) window.addEventListener(ev, () => { if (target) place(); }, true);
   document.addEventListener("close", (e) => { if (e.target.contains(bar)) { document.body.append(bar); hide(); } }, true);
+  document.addEventListener("keydown", (e) => {
+    const el = e.target;
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || !isText(el) || !("rich" in el.dataset)) return;
+    const key = e.key.toLowerCase();
+    if (key === "b" || key === "i") { e.preventDefault(); emphasize(el, key === "b" ? "**" : "*"); }
+  });
+
+  // Wrap the selection in ** or *, or take the marks away if it already has them.
+  function emphasize(el, mark) {
+    el.focus();
+    let a = el.selectionStart, b = el.selectionEnd;
+    const v = el.value;
+    while (a < b && /\s/.test(v[a])) a++;                    // a double-clicked word can include a space
+    while (b > a && /\s/.test(v[b - 1])) b--;
+    const before = v.slice(Math.max(0, a - mark.length), a), after = v.slice(b, b + mark.length);
+    // "*" next to "**" is bold, not italic
+    const has = before === mark && after === mark && !(mark === "*" && (v[a - 2] === "*" || v[b + 1] === "*"));
+    const type = (text, from, to) => {
+      el.setSelectionRange(from, to);
+      if (!document.execCommand("insertText", false, text)) {
+        el.setRangeText(text, from, to, "end");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    if (has) {
+      type(v.slice(a, b), a - mark.length, b + mark.length);
+      el.setSelectionRange(a - mark.length, b - mark.length);
+    } else if (a === b) {
+      type(mark + mark, a, a);                                 // nothing selected: type inside the marks
+      el.setSelectionRange(a + mark.length, a + mark.length);
+    } else {
+      type(mark + v.slice(a, b) + mark, a, b);
+      el.setSelectionRange(a + mark.length, b + mark.length);
+    }
+  }
 
   // pointerdown + preventDefault: the text box keeps the cursor and the selection
   bar.addEventListener("pointerdown", (e) => {
     const key = e.target.closest("button");
     e.preventDefault();
     if (!key || !target) return;
+    if (key.dataset.mark) { emphasize(target, key.dataset.mark); return; }
     const ch = key.textContent;
     target.focus();
     if (!document.execCommand("insertText", false, ch)) {

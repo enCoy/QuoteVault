@@ -10,7 +10,7 @@ from datetime import date
 
 from . import llm
 from .storage import Library
-from .text import one_line
+from .text import one_line, plain
 
 MIN_CARDS = 3
 MAX_CARDS = 60          # more than this and the favourites plus an even spread of the rest are used
@@ -49,7 +49,7 @@ def _lines(cards: list[dict]) -> str:
     parts, used = [], 0
     for i, q in enumerate(cards, 1):
         kind = {"fact": " (a fact you noted)", "poem": f" (the poem \"{q.get('poem_title')}\")"}.get(q["type"], "")
-        block = f"[{i}]{kind} {q['text'][:600]}"
+        block = f"[{i}]{kind} {plain(q['text'])[:600]}"
         if q.get("note"):
             block += f"\n    Your note: {q['note']}"
         if q.get("keyword"):

@@ -104,6 +104,25 @@ def test_tags_are_cleaned_and_snapped_to_existing():
     assert tagging.clean("not a list", existing) == []
 
 
+def test_new_tags_merge_into_existing_ones_only_when_they_mean_the_same(monkeypatch):
+    from app import llm
+    vectors = {"solitude": [1, 0, 0], "loneliness": [0.97, 0.2, 0], "courage": [0, 1, 0], "fear": [0.2, 0.75, 0.6]}
+    monkeypatch.setattr(llm, "embed_available", lambda: True)
+    monkeypatch.setattr(llm, "embed", lambda words: [vectors[w] for w in words])
+    monkeypatch.setattr(tagging, "_vectors", {})
+    assert tagging.clean(["loneliness", "courage"], ["solitude", "fear"]) == ["solitude", "courage"]
+    assert tagging.clean(["loneliness"], ["solitude"], by_meaning=False) == ["loneliness"]
+
+
+def test_model_is_not_shown_existing_tags(monkeypatch):
+    from app import llm, textfix
+    seen = {}
+    monkeypatch.setattr(llm, "chat_json", lambda system, user, schema, **kw: seen.update(user=user) or {"corrected": "x", "tags": []})
+    textfix.process("hayat güzel", "tr", ["life", "existence"])
+    tagging.suggest("a poem", ["life", "existence"])
+    assert "life" not in seen["user"] and "existence" not in seen["user"]
+
+
 # ---- rule-based Turkish letters -------------------------------------------
 
 def test_restore_letters_leaves_typed_turkish_words_and_spacing_alone():
@@ -134,3 +153,23 @@ def test_shorter_piece_of_the_quote_is_not_a_different_wording():
 def test_snippet_cut_one_word_short_does_not_verify_a_short_quote():
     m = compare("The unexamined life is not worth having", "he said the unexamined life is not worth")
     assert not m.exact and not m.differs
+
+
+def test_bold_and_italic_marks():
+    from app.text import plain, restore_marks, split_marks
+    s = "Hayat **çok** güzel, *bazen* değil."
+    assert plain(s) == "Hayat çok güzel, bazen değil."
+    assert plain("2 * 3 * 4 and a lone * star") == "2 * 3 * 4 and a lone * star"      # not emphasis
+    bare, marks = split_marks("Dunyanin en **guzel** seyi *ozgurluktur*")
+    assert bare == "Dunyanin en guzel seyi ozgurluktur"
+    fixed = restore_marks(bare, "Dünyanın en güzel şeyi özgürlüktür", marks)
+    assert fixed == "Dünyanın en **güzel** şeyi *özgürlüktür*"
+
+
+def test_tidy_keeps_bold_and_italic(monkeypatch):
+    from app import llm, textfix
+    seen = {}
+    monkeypatch.setattr(llm, "chat_json", lambda system, user, schema, **kw: seen.update(user=user) or None)
+    r = textfix.process("dunyanin en **guzel** seyi", "tr", [])
+    assert "**" not in seen["user"]                                   # the model sees plain text
+    assert r["corrected"] == "dünyanın en **güzel** şeyi" and r["original"] == "dunyanin en **guzel** seyi"

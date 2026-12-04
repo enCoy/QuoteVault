@@ -421,3 +421,11 @@ details.days[open] summary { margin-bottom: 8px; }
   .tr-keys { flex-wrap: wrap; width: 216px; justify-content: center; }
   .tr-keys .gap { flex-basis: 100%; height: 0; width: 0; }
 }
+
+/* the tag hint always takes its line, so it appearing never moves the buttons under it */
+.tag-hint { display: block; min-height: 1.5em; margin-top: 4px; }
+
+.tr-keys .styles { display: contents; }
+.tr-keys .styles[hidden] { display: none; }
+.tr-keys button.fmt { font-family: var(--serif); font-size: 1.05rem; min-width: 32px; }
+.card blockquote strong, .poem-body strong, .summary-text strong { font-weight: 700; }

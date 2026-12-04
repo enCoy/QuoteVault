@@ -174,6 +174,8 @@ def judge(turkish: str, english: str, cand: Candidate) -> str:
 
 
 def crosscheck(text: str, author: str = "", use_web: bool = True) -> dict:
+    from .text import plain
+    text = plain(text)
     result = {"status": "not found", "original": "", "evidence": "", "translation": "", "note": ""}
     if not llm.available():
         result.update(status="skipped", note="The local model is not running.")

@@ -336,7 +336,8 @@ def _related(page: str, names: list[str]) -> bool:
 
 
 def check(text: str, lang: str = "en", author: str = "", title: str = "", use_web: bool = True) -> dict:
-    text = one_line(text)
+    from .text import plain
+    text = one_line(plain(text))
     result = {"status": "not found", "suggestion": "", "evidence": "", "note": "", "source": "", "unreachable": []}
     if len(_WORD_RE.findall(text)) < 3:
         result["note"] = "Too short to check."
