@@ -46,7 +46,7 @@ def embed_available() -> bool:
 
 
 def chat_json(system: str, user: str, schema: dict, model: str | None = None,
-              timeout: float = 90.0) -> dict | None:
+              timeout: float = 90.0, options: dict | None = None) -> dict | None:
     """Ask the model for an answer shaped like `schema`. None if it fails."""
     model = model or SETTINGS["llm_model"]
     if not _has(model):
@@ -56,7 +56,7 @@ def chat_json(system: str, user: str, schema: dict, model: str | None = None,
         "stream": False,
         "format": schema,
         "keep_alive": SETTINGS.get("llm_keep_alive", "5m"),
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, **(options or {})},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
     }
     if SETTINGS.get("llm_think") is not None:

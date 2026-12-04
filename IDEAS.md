@@ -22,7 +22,7 @@ Written on 2026-11-18. Nothing here is built yet. Ordered by how much it would h
 - **Import.** Kindle highlights (`My Clippings.txt`) and Apple Books highlights, so past reading comes in at once. Photos of the old physical cards could come in through photo capture.
 - **Card of the day.** One card shown when the app opens.
 - **Share a card as an image.** For sending a quote to someone.
-- **Per-book summary.** What a book meant to you, written by the local model from your own highlights.
+- ~~**Per-book summary.**~~ Done on 2026-12-04, for books and people: on their page, "What this book meant to you", written by the local model from your own highlights and notes.
 - **Fact checking.** Look a fact up on Wikipedia. Rated lowest: a wrong "confirmed" is worse than no check.
 
 ## Suggested next session

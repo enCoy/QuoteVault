@@ -275,3 +275,36 @@ def test_card_of_the_day_settings(tmp_path, monkeypatch):
     daily.save_settings(lib, {"favorites_only": True})
     assert {i["id"] for i in daily.build_list(lib, date(2027, 1, 5))} == {quote["id"]}
     assert fact["id"]
+
+
+def test_book_summary(tmp_path, monkeypatch):
+    from app import llm, summary
+    lib = Library(tmp_path)
+    b = lib.create_source("book", {"title": "Tutunamayanlar", "author": "Oğuz Atay"})
+    ids = [lib.add_quote("book", b.slug, {"text": t, "lang": "tr", "note": n})["id"] for t, n in
+           [("Bir.", ""), ("İki.", "beni çok etkiledi"), ("Üç.", "")]]
+    with pytest.raises(ValueError):
+        summary.write(lib, "topic", "x")
+    seen = {}
+
+    def fake(system, user, schema, **kw):
+        seen.update(system=system, user=user, options=kw.get("options"))
+        return {"summary": "Birinci paragraf, yeterince uzun bir yansıma.\n\nİkinci paragraf.",
+                "themes": ["Yalnızlık", "yalnızlık", "kimlik"], "passages": [2, 9, "x"]}
+
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "chat_json", fake)
+    fields = summary.write(lib, "book", b.slug)
+    assert "Write in Turkish" in seen["system"] and "Your note: beni çok etkiledi" in seen["user"]
+    assert seen["options"] == {"num_ctx": 8192}
+    assert fields["summary_themes"] == ["yalnızlık", "kimlik"] and fields["summary_passages"] == [ids[1]]
+    raw = (tmp_path / "books" / "Tutunamayanlar.md").read_text(encoding="utf-8")
+    assert "summary: |" in raw                                       # readable block in the file
+    again = Library(tmp_path).source("book", b.slug)
+    assert again.meta["summary"] == "Birinci paragraf, yeterince uzun bir yansıma.\n\nİkinci paragraf."
+    assert again.meta["summary_cards"] == 3 and len(again.quotes) == 3
+    summary.remove(lib, "book", b.slug)
+    assert not any(k.startswith("summary") for k in Library(tmp_path).source("book", b.slug).meta)
+    lib.delete_quote(ids[0])
+    with pytest.raises(ValueError):
+        summary.write(lib, "book", b.slug)                            # fewer than three cards

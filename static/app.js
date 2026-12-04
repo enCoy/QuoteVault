@@ -797,8 +797,71 @@ async function viewSource(parts) {
             if (ok) { await api(`/api/sources/${kind}/${enc(src.slug)}`, { method: "DELETE" }); location.hash = "#/library"; }
           } }, "Delete"),
           h("span", { class: "hint" }, `File: ${KIND[kind].folder}/${src.slug}.md`)))),
+    kind === "book" || kind === "person" ? summaryBox(kind, src, () => viewSource(parts)) : null,
     cardGrid(src.quotes, "No cards here yet."),
     others.length ? [h("h2", {}, `Books by ${src.title}`), h("div", { class: "shelf" }, others.map(tile))] : null);
+}
+
+// "What this book meant to you": written by the local model from your cards, kept in the book's file.
+function summaryBox(kind, src, refresh) {
+  const m = src.meta;
+  const box = h("section", { class: "summary paper" });
+  const what = kind === "book" ? "this book" : src.title;
+  const busy = (text) => box.replaceChildren(h("h2", {}, `What ${what} meant to you`), h("p", { class: "hint" }, h("span", { class: "spin" }), text));
+  const write = async (lang) => {
+    busy("The local model is reading your cards and writing… this takes up to a minute.");
+    try { await api(`/api/sources/${kind}/${enc(src.slug)}/summary`, { body: { lang: lang || "" } }); refresh(); }
+    catch (e) { toast(e.message); refresh(); }
+  };
+  const langPick = (label) => {
+    const sel = h("select", { class: "plain", "aria-label": "Language of the summary" },
+      [["", "Language: as the cards"], ["en", "In English"], ["tr", "Türkçe"]].map(([v, t]) => h("option", { value: v, selected: v === "" }, t)));
+    return [sel, h("button", { class: "btn", type: "button", onclick: () => write(sel.value) }, label)];
+  };
+
+  if (!m.summary) {
+    const enough = src.count >= 3;
+    box.append(h("h2", {}, `What ${what} meant to you`),
+      h("p", { class: "hint" }, enough
+        ? `The local model can write a short reflection from your ${src.count} cards and notes: what drew you, the themes that return. It uses only what you highlighted, not the book's plot.`
+        : `Once there are at least 3 cards here, the local model can write a short reflection on what ${what} meant to you.`),
+      enough && state.status.llm ? h("div", { class: "row" }, ...langPick("Write it")) : null,
+      enough && !state.status.llm ? h("p", { class: "hint" }, "The local model is not running right now.") : null);
+    return box;
+  }
+
+  const byId = Object.fromEntries(src.quotes.map((q) => [q.id, q]));
+  const passages = (m.summary_passages || []).map((id) => byId[id]).filter(Boolean);
+  const newer = src.count - (m.summary_cards || 0);
+  const edit = async () => {
+    const text = await openDialog("Edit the summary", (form, close) => {
+      const area = h("textarea", { value: m.summary, rows: 12 });
+      form.append(field("Summary", area), h("p", { class: "hint", style: "margin:0" }, "Leave an empty line between paragraphs."),
+        h("div", { class: "row end" }, h("button", { class: "btn", type: "button", onclick: () => close(null) }, "Cancel"),
+          h("button", { class: "btn primary", type: "button", onclick: () => close(area.value) }, "Save")));
+    });
+    if (text == null) return;
+    await api(`/api/sources/${kind}/${enc(src.slug)}`, { method: "PATCH", body: { meta: { summary: text } } });
+    refresh();
+  };
+  const remove = async () => {
+    if (!(await confirmDialog("Remove the summary?", "Your cards stay. You can have a new summary written at any time.", "Remove"))) return;
+    await api(`/api/sources/${kind}/${enc(src.slug)}/summary`, { method: "DELETE" });
+    refresh();
+  };
+  box.append(
+    h("h2", {}, `What ${what} meant to you`),
+    h("div", { class: "summary-text" }, m.summary.split(/\n\s*\n/).map((para) => h("p", {}, para))),
+    (m.summary_themes || []).length ? h("div", { class: "chips" }, m.summary_themes.map((t) => h("span", { class: "chip" }, t))) : null,
+    passages.length ? h("div", { class: "summary-passages" }, h("div", { class: "label" }, "Passages that capture it"),
+      passages.map((q) => h("blockquote", {}, q.type === "poem" ? q.poem_title : q.text.length > 220 ? `${q.text.slice(0, 220)}…` : q.text))) : null,
+    h("div", { class: "row summary-foot" },
+      h("span", { class: "hint grow" }, `Written by the local model from ${plural(m.summary_cards || 0, "card")}${m.summary_date ? ` on ${new Date(`${m.summary_date}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}`,
+        newer > 0 ? h("strong", {}, ` · ${plural(newer, "card")} added since`) : "", "."),
+      h("button", { class: "btn quiet", type: "button", onclick: edit }, "Edit"),
+      h("button", { class: "btn quiet danger", type: "button", onclick: remove }, "Remove"),
+      state.status.llm ? langPick(newer > 0 ? "Rewrite with new cards" : "Rewrite") : null));
+  return box;
 }
 
 async function viewQuotes(_parts, params) {
@@ -1182,6 +1245,58 @@ document.getElementById("search").addEventListener("submit", (e) => {
   const q = new FormData(e.currentTarget).get("q").trim();
   if (q) location.hash = `#/quotes?q=${enc(q)}`;
 });
+
+// ---------------------------------------------------------- Turkish letters
+
+// A small bar of Turkish letters under whichever text box has the cursor. Clicking a letter
+// types it at the cursor without taking the focus away, so undo (⌘Z) keeps working.
+(() => {
+  const LETTERS = ["ç", "ğ", "ı", "ö", "ş", "ü", "Ç", "Ğ", "İ", "Ö", "Ş", "Ü"];
+  const TEXT_TYPES = new Set(["text", "search", ""]);
+  const bar = h("div", { class: "tr-keys", role: "toolbar", "aria-label": "Turkish letters", hidden: true },
+    LETTERS.map((ch, i) => [i === 6 ? h("span", { class: "gap" }) : null,
+      h("button", { type: "button", tabindex: -1, "aria-label": `Type ${ch}` }, ch)]));
+  document.body.append(bar);
+  let target = null;
+
+  const isText = (el) => el && !el.readOnly && !el.disabled &&
+    (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && TEXT_TYPES.has((el.getAttribute("type") || "").toLowerCase())));
+
+  const place = () => {
+    if (!target || !document.contains(target)) { hide(); return; }
+    // inside an open dialog the bar must live in it, or the dialog's backdrop covers it
+    const host = target.closest("dialog") || document.body;
+    if (bar.parentElement !== host) host.append(bar);
+    const r = target.getBoundingClientRect();
+    bar.hidden = false;
+    const w = bar.offsetWidth, hgt = bar.offsetHeight;
+    const below = r.bottom + 6 + hgt <= window.innerHeight;
+    bar.style.top = `${below ? r.bottom + 6 : Math.max(6, r.top - hgt - 6)}px`;
+    bar.style.left = `${Math.min(Math.max(6, r.right - w), window.innerWidth - w - 6)}px`;
+  };
+  const hide = () => { bar.hidden = true; target = null; };
+
+  document.addEventListener("focusin", (e) => { if (isText(e.target)) { target = e.target; place(); } else hide(); });
+  document.addEventListener("focusout", (e) => {
+    setTimeout(() => { if (!isText(document.activeElement)) hide(); }, 0);
+  });
+  for (const ev of ["input", "scroll", "resize"]) window.addEventListener(ev, () => { if (target) place(); }, true);
+  document.addEventListener("close", (e) => { if (e.target.contains(bar)) { document.body.append(bar); hide(); } }, true);
+
+  // pointerdown + preventDefault: the text box keeps the cursor and the selection
+  bar.addEventListener("pointerdown", (e) => {
+    const key = e.target.closest("button");
+    e.preventDefault();
+    if (!key || !target) return;
+    const ch = key.textContent;
+    target.focus();
+    if (!document.execCommand("insertText", false, ch)) {
+      const { selectionStart: a, selectionEnd: b } = target;
+      target.setRangeText(ch, a, b, "end");
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+})();
 
 // ------------------------------------------------------------ card of the day
 

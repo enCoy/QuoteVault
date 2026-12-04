@@ -10,7 +10,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, books, crosscheck, daily, llm, people, poems, tagging, textfix, transcribe, verify
+from . import backup, books, crosscheck, daily, summary, llm, people, poems, tagging, textfix, transcribe, verify
 from .config import CERT_DIR, LIBRARY, ROOT, SETTINGS
 from .storage import KIND_DIRS, Library
 
@@ -130,6 +130,21 @@ def get_source(kind: str, slug: str):
 @app.patch("/api/sources/{kind}/{slug}")
 def update_source(kind: str, slug: str, meta: dict = Body(..., embed=True)):
     return lib().update_source(_kind(kind), slug, meta).summary()
+
+
+@app.post("/api/sources/{kind}/{slug}/summary")
+def write_summary(kind: str, slug: str, lang: str = Body("", embed=True)):
+    """Have the local model write what this book or writer meant to you, from your cards."""
+    L = lib()
+    summary.write(L, _kind(kind), slug, lang)
+    return L.source(kind, slug).summary()
+
+
+@app.delete("/api/sources/{kind}/{slug}/summary")
+def remove_summary(kind: str, slug: str):
+    L = lib()
+    summary.remove(L, _kind(kind), slug)
+    return L.source(kind, slug).summary()
 
 
 @app.delete("/api/sources/{kind}/{slug}")

@@ -182,13 +182,21 @@ def quote_from_raw(raw: dict) -> Quote:
     )
 
 
+class _Dumper(yaml.SafeDumper):
+    """Writes text with line breaks (a summary) as a readable block instead of one quoted line."""
+
+
+_Dumper.add_representer(str, lambda d, v: d.represent_scalar(
+    "tag:yaml.org,2002:str", v, style="|" if "\n" in v else None))
+
+
 def dump(src: Source) -> str:
     meta = dict(src.meta)
     if src.kind != "book":
         meta.pop("type", None)
         meta = {"type": src.kind, **meta}
-    head = yaml.safe_dump(meta, sort_keys=False, allow_unicode=True,
-                          default_flow_style=False, width=1000).strip()
+    head = yaml.dump(meta, Dumper=_Dumper, sort_keys=False, allow_unicode=True,
+                     default_flow_style=False, width=1000).strip()
     out = [f"---\n{head}\n---\n"]
     for q in src.quotes:
         lines = [f"> {ln}".rstrip() for ln in q.text.strip().split("\n")]
@@ -471,13 +479,19 @@ class Library:
             return sorted(merged.values(), key=lambda e: ascii_fold(e["name"]))
 
 
+MULTILINE_META = ("summary",)
+
+
 def _clean_meta(meta: dict) -> dict:
     out = {}
     for k, v in meta.items():
         if k == "type" or v is None:
             continue
         if isinstance(v, str):
-            v = one_line(v)
+            if k in MULTILINE_META:          # keeps its paragraphs
+                v = "\n\n".join(one_line(p) for p in re.split(r"\n\s*\n", v) if p.strip())
+            else:
+                v = one_line(v)
             if not v:
                 continue
             if k in ("year", "born", "died", "pages") and re.fullmatch(r"-?\d{1,4}", v):
