@@ -1,0 +1,321 @@
+{
+  "_about": "Days the card of the day looks for. 'date' is MM-DD; 'rule' is [month, weekday (0 = Monday), which one (1 = first, -1 = last)]. 'about' is what the day is about, in plain words: cards are matched against it by meaning. No national or religious days, by choice. 'kind' groups the days in Settings: international, history, culture, season.",
+  "occasions": [
+    {
+      "date": "01-01",
+      "name": "New Year's Day",
+      "about": "new beginnings, the passing of time, hope, resolutions, starting again",
+      "kind": "season"
+    },
+    {
+      "date": "01-24",
+      "name": "International Day of Education",
+      "about": "education, learning, teachers, knowledge, schools, curiosity",
+      "kind": "international"
+    },
+    {
+      "date": "01-27",
+      "name": "International Holocaust Remembrance Day",
+      "about": "remembrance, the Holocaust, genocide, memory, never forgetting, human cruelty, survival",
+      "kind": "history"
+    },
+    {
+      "date": "02-12",
+      "name": "Darwin Day",
+      "about": "Charles Darwin, evolution, natural selection, science, nature, the origin of species",
+      "kind": "culture"
+    },
+    {
+      "date": "02-14",
+      "name": "Valentine's Day",
+      "about": "love, romance, lovers, longing, the beloved, desire",
+      "kind": "season"
+    },
+    {
+      "date": "02-20",
+      "name": "World Day of Social Justice",
+      "about": "justice, equality, poverty, fairness, dignity, rights of workers",
+      "kind": "international"
+    },
+    {
+      "date": "02-21",
+      "name": "International Mother Language Day",
+      "about": "language, mother tongue, words, translation, linguistic diversity",
+      "kind": "culture"
+    },
+    {
+      "date": "03-08",
+      "name": "International Women's Day",
+      "about": "women, equality, feminism, women's rights, courage of women",
+      "kind": "international"
+    },
+    {
+      "date": "03-14",
+      "name": "Einstein's birthday and Pi Day",
+      "about": "Albert Einstein, physics, mathematics, imagination, curiosity, science",
+      "kind": "culture"
+    },
+    {
+      "date": "03-20",
+      "name": "International Day of Happiness",
+      "about": "happiness, joy, contentment, a good life, gratitude",
+      "kind": "international"
+    },
+    {
+      "date": "03-21",
+      "name": "World Poetry Day",
+      "about": "poetry, poems, poets, verse, the art of words",
+      "kind": "culture"
+    },
+    {
+      "date": "03-22",
+      "name": "World Water Day",
+      "about": "water, rivers, the sea, rain, thirst, nature",
+      "kind": "international"
+    },
+    {
+      "date": "03-27",
+      "name": "World Theatre Day",
+      "about": "theatre, the stage, actors, drama, plays, performance, Shakespeare",
+      "kind": "culture"
+    },
+    {
+      "date": "04-07",
+      "name": "World Health Day",
+      "about": "health, illness, the body, medicine, healing, care",
+      "kind": "international"
+    },
+    {
+      "date": "04-12",
+      "name": "International Day of Human Space Flight",
+      "about": "Yuri Gagarin, space, the stars, the cosmos, exploration, flight",
+      "kind": "history"
+    },
+    {
+      "date": "04-22",
+      "name": "Earth Day",
+      "about": "the Earth, nature, the environment, the planet, climate, trees",
+      "kind": "international"
+    },
+    {
+      "date": "04-23",
+      "name": "World Book Day",
+      "about": "books, reading, readers, libraries, literature, writers, stories",
+      "kind": "culture"
+    },
+    {
+      "date": "04-26",
+      "name": "Anniversary of Chernobyl",
+      "about": "Chernobyl, disaster, catastrophe, technology and its dangers, loss",
+      "kind": "history"
+    },
+    {
+      "date": "05-03",
+      "name": "World Press Freedom Day",
+      "about": "freedom of the press, free speech, censorship, journalism, truth",
+      "kind": "international"
+    },
+    {
+      "date": "05-08",
+      "name": "End of the Second World War in Europe",
+      "about": "the end of war, peace after war, the Second World War, victory, loss, remembrance",
+      "kind": "history"
+    },
+    {
+      "date": "05-15",
+      "name": "International Day of Families",
+      "about": "family, parents, children, home, mothers, fathers",
+      "kind": "international"
+    },
+    {
+      "date": "05-21",
+      "name": "World Day for Cultural Diversity",
+      "about": "culture, diversity, tolerance, other peoples, traditions, dialogue",
+      "kind": "international"
+    },
+    {
+      "date": "06-05",
+      "name": "World Environment Day",
+      "about": "the environment, nature, pollution, the planet, protecting life",
+      "kind": "international"
+    },
+    {
+      "date": "06-08",
+      "name": "World Oceans Day",
+      "about": "the ocean, the sea, waves, sailors, depth, blue",
+      "kind": "international"
+    },
+    {
+      "date": "06-16",
+      "name": "Bloomsday",
+      "about": "James Joyce, Ulysses, Dublin, modernist literature, one ordinary day",
+      "kind": "culture"
+    },
+    {
+      "date": "06-20",
+      "name": "World Refugee Day",
+      "about": "refugees, exile, home and homelessness, migration, borders, belonging",
+      "kind": "international"
+    },
+    {
+      "date": "06-21",
+      "name": "The longest day of the year",
+      "about": "summer, light, the sun, long days, warmth, the solstice",
+      "kind": "season"
+    },
+    {
+      "date": "07-20",
+      "name": "Anniversary of the Moon landing",
+      "about": "the Moon, space, exploration, the first steps on the Moon, the night sky",
+      "kind": "history"
+    },
+    {
+      "date": "07-30",
+      "name": "International Day of Friendship",
+      "about": "friendship, friends, loyalty, companionship, trust",
+      "kind": "international"
+    },
+    {
+      "date": "08-06",
+      "name": "Anniversary of Hiroshima",
+      "about": "Hiroshima, the atomic bomb, war, destruction, peace, nuclear weapons",
+      "kind": "history"
+    },
+    {
+      "date": "08-12",
+      "name": "International Youth Day",
+      "about": "youth, being young, the young generation, growing up, the future",
+      "kind": "international"
+    },
+    {
+      "date": "08-19",
+      "name": "World Humanitarian Day",
+      "about": "humanity, helping others, compassion, solidarity, kindness",
+      "kind": "international"
+    },
+    {
+      "date": "09-01",
+      "name": "Anniversary of the start of the Second World War",
+      "about": "the outbreak of war, the Second World War, invasion, fear, history",
+      "kind": "history"
+    },
+    {
+      "date": "09-08",
+      "name": "International Literacy Day",
+      "about": "literacy, learning to read and write, books, education",
+      "kind": "culture"
+    },
+    {
+      "date": "09-21",
+      "name": "International Day of Peace",
+      "about": "peace, war and peace, nonviolence, reconciliation, harmony",
+      "kind": "international"
+    },
+    {
+      "date": "09-22",
+      "name": "The first day of autumn",
+      "about": "autumn, falling leaves, melancholy, change, harvest, the turning year",
+      "kind": "season"
+    },
+    {
+      "date": "09-30",
+      "name": "International Translation Day",
+      "about": "translation, translators, languages, meaning across languages",
+      "kind": "culture"
+    },
+    {
+      "date": "10-01",
+      "name": "International Day of Older Persons",
+      "about": "old age, ageing, the elderly, wisdom, the years passing",
+      "kind": "international"
+    },
+    {
+      "date": "10-05",
+      "name": "World Teachers' Day",
+      "about": "teachers, teaching, students, mentors, education",
+      "kind": "international"
+    },
+    {
+      "date": "10-10",
+      "name": "World Mental Health Day",
+      "about": "mental health, the mind, sadness, depression, anxiety, inner peace",
+      "kind": "international"
+    },
+    {
+      "date": "10-16",
+      "name": "World Food Day",
+      "about": "food, hunger, bread, eating together, farming",
+      "kind": "international"
+    },
+    {
+      "date": "11-09",
+      "name": "Anniversary of the fall of the Berlin Wall",
+      "about": "the Berlin Wall, walls and borders, freedom, reunification, the end of division",
+      "kind": "history"
+    },
+    {
+      "date": "11-11",
+      "name": "Armistice Day",
+      "about": "the end of the First World War, remembrance, soldiers, the dead of war, peace",
+      "kind": "history"
+    },
+    {
+      "date": "11-13",
+      "name": "World Kindness Day",
+      "about": "kindness, goodness, generosity, compassion",
+      "kind": "international"
+    },
+    {
+      "date": "11-16",
+      "name": "International Day for Tolerance",
+      "about": "tolerance, accepting others, prejudice, difference, understanding",
+      "kind": "international"
+    },
+    {
+      "rule": [
+        11,
+        3,
+        3
+      ],
+      "name": "World Philosophy Day",
+      "about": "philosophy, philosophers, thinking, wisdom, the meaning of life, questions",
+      "kind": "culture"
+    },
+    {
+      "date": "11-20",
+      "name": "World Children's Day",
+      "about": "children, childhood, innocence, play, the rights of the child",
+      "kind": "international"
+    },
+    {
+      "date": "12-10",
+      "name": "Human Rights Day",
+      "about": "human rights, dignity, freedom, equality, justice",
+      "kind": "international"
+    },
+    {
+      "date": "12-17",
+      "name": "Anniversary of the first powered flight",
+      "about": "flight, the Wright brothers, invention, flying, dreams of the sky",
+      "kind": "history"
+    },
+    {
+      "date": "12-21",
+      "name": "The longest night of the year",
+      "about": "winter, the long night, darkness, cold, waiting for light",
+      "kind": "season"
+    },
+    {
+      "date": "12-31",
+      "name": "New Year's Eve",
+      "about": "the end of the year, looking back, time passing, farewells, new beginnings",
+      "kind": "season"
+    }
+  ],
+  "kinds": {
+    "international": "International days",
+    "history": "Historical anniversaries",
+    "culture": "Literature, science and the arts",
+    "season": "Seasons and the calendar"
+  }
+}

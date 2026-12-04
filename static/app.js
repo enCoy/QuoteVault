@@ -1183,6 +1183,160 @@ document.getElementById("search").addEventListener("submit", (e) => {
   if (q) location.hash = `#/quotes?q=${enc(q)}`;
 });
 
+// ------------------------------------------------------------ card of the day
+
+const KIND_NOTE = { occasion: "✦", writer: "✎", anniversary: "↺" };
+
+function showDailyCard() {
+  return openDialog("Card of the day", (form, close) => {
+    form.parentElement.classList.add("daily-dialog");
+    const date = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    const reason = h("p", { class: "daily-reason" });
+    const stage = h("div", { class: "daily-stage" }, h("p", { class: "hint" }, h("span", { class: "spin" }), "Choosing today's card…"));
+    const another = h("button", { class: "btn", type: "button" }, "Show another");
+    const draw = (r) => {
+      if (!r.card) {
+        reason.textContent = "";
+        stage.replaceChildren(h("p", { class: "empty" }, "No cards yet. Add a quote, fact or poem first."));
+        another.hidden = true;
+        return;
+      }
+      reason.replaceChildren(r.reason ? [h("span", { class: "mark" }, KIND_NOTE[r.kind] || ""), " ", r.reason] : "Chosen at random from your cards.");
+      const card = quoteCard(r.card, { big: true, onRemove: () => load(1) });
+      card.addEventListener("click", (e) => { if (e.target.closest("a")) close(null); });   // links leave the pop-up
+      stage.replaceChildren(card);
+      another.hidden = r.total < 2;
+    };
+    const load = async (step = 0) => {
+      another.disabled = true;
+      try { draw(await api(step ? "/api/daily/next" : "/api/daily", step ? { method: "POST" } : {})); }
+      catch (e) { stage.replaceChildren(h("p", { class: "empty" }, e.message)); }
+      another.disabled = false;
+    };
+    another.addEventListener("click", () => load(1));
+    const title = h("h3", {}, "Card of the day");
+    form.querySelector("h3").replaceWith(h("div", { class: "daily-head" }, title, h("span", { class: "hint" }, date)));
+    const cardView = h("div", { class: "daily-view" }, reason, stage, h("div", { class: "row" },
+      h("button", { class: "btn quiet", type: "button", onclick: () => openSettings() }, "Settings"),
+      h("span", { class: "grow" }), another,
+      h("button", { class: "btn primary", type: "button", onclick: () => close(null) }, "Close")));
+    const settingsView = h("div", { class: "daily-view", hidden: true });
+    form.append(cardView, settingsView);
+    const back = () => { title.textContent = "Card of the day"; settingsView.hidden = true; cardView.hidden = false; };
+    const openSettings = async () => {
+      title.textContent = "Card of the day: settings";
+      cardView.hidden = true; settingsView.hidden = false;
+      settingsView.replaceChildren(h("p", { class: "hint" }, h("span", { class: "spin" }), "Loading…"));
+      try {
+        settingsView.replaceChildren(dailySettingsForm(await api("/api/daily/settings"), {
+          cancel: back,
+          saved: () => { back(); toast("Settings saved."); load(); },
+        }));
+      } catch (e) { settingsView.replaceChildren(h("p", { class: "empty" }, e.message)); }
+    };
+    load();
+  });
+}
+document.getElementById("daily").addEventListener("click", showDailyCard);
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const niceDate = (mmdd) => (/^\d\d-\d\d$/.test(mmdd) ? `${Number(mmdd.slice(3))} ${MONTHS[Number(mmdd.slice(0, 2)) - 1]}` : mmdd);
+
+// The settings form inside the pop-up. data = GET /api/daily/settings.
+function dailySettingsForm(data, { cancel, saved }) {
+  const st = JSON.parse(JSON.stringify(data.settings));
+  const check = (label, get, set, hint) => {
+    const box = h("input", { type: "checkbox", checked: get(), onchange: () => set(box.checked) });
+    return h("label", { class: "check" }, box, h("span", {}, label, hint ? h("small", {}, hint) : null));
+  };
+  const section = (title, ...kids) => h("section", { class: "set" }, h("h4", {}, title), ...kids.flat());
+
+  // single days, grouped by kind
+  const singleDays = h("details", { class: "days" }, h("summary", {}, "Switch off single days"),
+    ...Object.entries(data.kinds).map(([kind, label]) => h("div", { class: "day-group" }, h("div", { class: "label" }, label),
+      data.occasions.filter((o) => o.kind === kind).map((o) => check(o.name, () => !st.off.includes(o.name),
+        (on) => { st.off = on ? st.off.filter((n) => n !== o.name) : [...st.off, o.name]; }, niceDate(o.date))))));
+
+  // your own days
+  const mine = h("div", { class: "mine" });
+  const drawMine = () => {
+    mine.replaceChildren(...st.personal.map((d, i) => {
+      // day and month only: the day comes back every year
+      const [mm, dd] = d.date ? d.date.split("-") : ["", ""];
+      const setDate = () => { d.date = month.value && dayNo.value ? `${month.value}-${dayNo.value}` : ""; };
+      const dayNo = h("select", { "aria-label": "Day", onchange: setDate },
+        h("option", { value: "" }, "Day"), Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0"))
+          .map((v) => h("option", { value: v, selected: v === dd }, Number(v))));
+      const month = h("select", { "aria-label": "Month", onchange: setDate },
+        h("option", { value: "" }, "Month"), MONTHS.map((m, i) => { const v = String(i + 1).padStart(2, "0"); return h("option", { value: v, selected: v === mm }, m); }));
+      const date = h("div", { class: "mine-date" }, dayNo, month);
+      const name = h("input", { value: d.name, placeholder: "Name, e.g. Our anniversary", "aria-label": "Name", oninput: () => { d.name = name.value; } });
+      const about = h("input", { value: d.about, placeholder: "What it is about, e.g. love, us, the sea", "aria-label": "What it is about", oninput: () => { d.about = about.value; } });
+      return h("div", { class: "mine-row" }, date, name, about,
+        h("button", { class: "btn quiet", type: "button", "aria-label": "Remove", onclick: () => { st.personal.splice(i, 1); drawMine(); } }, "×"));
+    }), h("button", { class: "btn", type: "button", onclick: () => { st.personal.push({ date: "", name: "", about: "" }); drawMine(); } }, "＋ Add a day"));
+  };
+  drawMine();
+
+  const choices = [[0, "can come back any day"], [7, "a week"], [30, "a month"], [90, "three months"], [180, "six months"], [365, "a year"]];
+  const recent = h("select", { class: "plain", "aria-label": "Repeat after", onchange: () => { st.skip_recent_days = Number(recent.value); } },
+    choices.map(([v, t]) => h("option", { value: v, selected: v === st.skip_recent_days }, t)));
+  if (!choices.some(([v]) => v === st.skip_recent_days)) recent.append(h("option", { value: st.skip_recent_days, selected: true }, `${st.skip_recent_days} days`));
+
+  const strictness = h("div", { class: "radios" }, [[true, "Strict", "The local model checks that each themed card really fits the day. Recommended."],
+    [false, "Relaxed", "More themed cards, sometimes only loosely related."]].map(([v, t, hint]) => {
+    const r = h("input", { type: "radio", name: "strict", checked: st.strict === v, onchange: () => { st.strict = v; } });
+    return h("label", { class: "check" }, r, h("span", {}, t, h("small", {}, hint)));
+  }));
+
+  const error = h("div", { class: "hint error" });
+  const save = async () => {
+    const bad = st.personal.find((d) => !d.date || !d.name.trim());
+    if (bad) { error.textContent = "Each of your own days needs a date and a name."; return; }
+    if (!Object.values(st.types).some(Boolean)) { error.textContent = "Choose at least one kind of card."; return; }
+    try { await api("/api/daily/settings", { body: { settings: st } }); saved(); }
+    catch (e) { error.textContent = e.message; }
+  };
+
+  return h("div", { class: "daily-settings" },
+    section("Look for",
+      check("Special days", () => st.rules.occasions, (v) => { st.rules.occasions = v; }, "A card that fits the day, such as World Poetry Day."),
+      check("Writers' birthdays and death anniversaries", () => st.rules.writers, (v) => { st.rules.writers = v; }),
+      check("Cards you added on this day in an earlier year", () => st.rules.anniversary, (v) => { st.rules.anniversary = v; }),
+      h("p", { class: "hint" }, "When none of these finds a card, one is chosen at random.")),
+    section("Which special days",
+      Object.entries(data.kinds).map(([kind, label]) => check(label, () => st.kinds[kind], (v) => { st.kinds[kind] = v; },
+        `${data.occasions.filter((o) => o.kind === kind).length} days`)),
+      singleDays),
+    section("Your own days", h("p", { class: "hint" }, "Dates that matter to you. On the day, a card about it is chosen if you have one."), mine),
+    section("Which cards",
+      h("div", { class: "inline" },
+        check("Quotes", () => st.types.quote, (v) => { st.types.quote = v; }),
+        check("Facts", () => st.types.fact, (v) => { st.types.fact = v; }),
+        check("Poems", () => st.types.poem, (v) => { st.types.poem = v; })),
+      check("Only favourites", () => st.favorites_only, (v) => { st.favorites_only = v; }),
+      check("Show favourites more often", () => st.prefer_favorites, (v) => { st.prefer_favorites = v; }),
+      h("div", { class: "inline-field" }, "A card shown at random is not shown again for", recent)),
+    section("Matching", strictness),
+    section("Opening",
+      check("Open the card of the day the first time I open Quote Vault each day", () => st.open_on_start, (v) => { st.open_on_start = v; })),
+    error,
+    h("div", { class: "row end" }, h("button", { class: "btn", type: "button", onclick: cancel }, "Cancel"),
+      h("button", { class: "btn primary", type: "button", onclick: save }, "Save")));
+}
+
+// Open the card of the day by itself once a day, if that is switched on.
+async function maybeOpenDailyCard() {
+  const today = new Date().toLocaleDateString("en-CA");
+  if (store.get("qv-daily-opened", "") === today) return;
+  try {
+    const data = await api("/api/daily/settings");
+    if (!data.settings.open_on_start) return;
+    store.set("qv-daily-opened", today);
+    if (!document.querySelector("dialog[open]")) showDailyCard();
+  } catch (e) { /* not important */ }
+}
+
 document.getElementById("theme").addEventListener("click", () => {
   const root = document.documentElement;
   const dark = root.dataset.theme === "dark";
@@ -1196,6 +1350,7 @@ window.addEventListener("hashchange", route);
 (async () => {
   try { state.status = await api("/api/status"); } catch (e) { /* shown by the first view */ }
   await route();
+  maybeOpenDailyCard();
   // Cards saved while offline get their web check now.
   api("/api/recheck", { body: { limit: 8 } }).catch(() => {});
 })();

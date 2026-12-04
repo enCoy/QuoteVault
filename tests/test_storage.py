@@ -210,3 +210,68 @@ def test_backup_commits_and_pushes(tmp_path, monkeypatch):
     assert backup.run()["error"] == ""                       # nothing new: no empty commit
     count = subprocess.run(["git", "-C", str(remote), "rev-list", "--count", "HEAD"], capture_output=True, text=True).stdout
     assert count.strip() == "2"
+
+
+def test_card_of_the_day(tmp_path, monkeypatch):
+    from datetime import date
+    from app import daily
+    monkeypatch.setattr(daily, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(daily, "writer_dates", lambda names, **k: {"orhan veli kanik": {"born": "1914-04-13"}})
+    monkeypatch.setattr(daily, "occasion_matches", lambda occ, cards, strict=True: [c for c in cards if "book" in c["tags"]])
+    lib = Library(tmp_path / "lib")
+    p = lib.create_source("person", {"name": "Orhan Veli Kanık"})
+    b = lib.create_source("book", {"title": "Sapiens", "author": "Yuval Noah Harari"})
+    poem = lib.add_quote("person", p.slug, {"text": "Bedava yaşıyoruz, bedava", "type": "poem", "poem_title": "Bedava"})
+    booky = lib.add_quote("book", b.slug, {"text": "Reading opens worlds.", "tags": "book"})
+    other = lib.add_quote("book", b.slug, {"text": "Wheat domesticated us."})
+
+    assert [o["name"] for o in daily.occasions_on(date(2026, 4, 23))] == ["World Book Day"]
+    assert [o["name"] for o in daily.occasions_on(date(2026, 11, 19))] == ["World Philosophy Day"]  # third Thursday
+    assert daily.occasions_on(date(2026, 10, 29)) == []                                          # no national days
+
+    items = daily.build_list(lib, date(2026, 4, 23))
+    assert items[0] == {"id": booky["id"], "reason": "Today is World Book Day.", "kind": "occasion"}
+    assert {i["id"] for i in items} == {booky["id"], poem["id"], other["id"]}
+    items = daily.build_list(lib, date(2026, 4, 13))
+    assert items[0]["id"] == poem["id"] and items[0]["reason"] == "Orhan Veli Kanık was born on this day in 1914."
+
+    first = daily.today(lib)
+    assert daily.today(lib)["card"]["id"] == first["card"]["id"]          # the same card all day
+    second = daily.today(lib, step=1)
+    assert second["card"]["id"] != first["card"]["id"] and second["position"] == 2
+    lib.delete_quote(second["card"]["id"])
+    assert daily.today(lib)["card"]["id"] != second["card"]["id"]          # a deleted card is skipped
+
+
+def test_card_of_the_day_settings(tmp_path, monkeypatch):
+    from datetime import date
+    from app import daily
+    monkeypatch.setattr(daily, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(daily, "writer_dates", lambda names, **k: {})
+    monkeypatch.setattr(daily, "occasion_matches", lambda occ, cards, strict=True:
+                        [c for c in cards if occ["name"].split()[0].lower() in c["text"].lower()])
+    lib = Library(tmp_path / "lib")
+    b = lib.create_source("book", {"title": "Sapiens", "author": "Yuval Noah Harari"})
+    fact = lib.add_quote("book", b.slug, {"text": "World book fact.", "type": "fact"})
+    quote = lib.add_quote("book", b.slug, {"text": "Anniversary of us.", "favorite": True})
+
+    assert daily.settings(lib)["rules"]["occasions"] is True                 # defaults when nothing is saved
+    saved = daily.save_settings(lib, {"types": {"fact": False}, "skip_recent_days": 999, "bogus": 1,
+                                      "personal": [{"date": "06-02", "name": "Anniversary", "about": "us"},
+                                                   {"date": "13-40", "name": "bad date"}]})
+    assert saved["types"] == {"quote": True, "fact": False, "poem": True} and saved["skip_recent_days"] == 365
+    assert saved["personal"] == [{"date": "06-02", "name": "Anniversary", "about": "us"}]
+    assert "card_of_the_day" in (tmp_path / "lib" / "preferences.json").read_text()
+
+    items = daily.build_list(lib, date(2027, 4, 23))                        # World Book Day, but facts are off
+    assert [i["id"] for i in items] == [quote["id"]]
+    items = daily.build_list(lib, date(2027, 6, 2))                         # your own day
+    assert items[0] == {"id": quote["id"], "reason": "Today: Anniversary.", "kind": "occasion"}
+
+    daily.save_settings(lib, {"kinds": {"culture": False}})
+    assert daily.occasions_on(date(2027, 4, 23), daily.settings(lib)) == []   # World Book Day is in "culture"
+    daily.save_settings(lib, {"off": ["International Day of Peace"]})
+    assert daily.occasions_on(date(2027, 9, 21), daily.settings(lib)) == []
+    daily.save_settings(lib, {"favorites_only": True})
+    assert {i["id"] for i in daily.build_list(lib, date(2027, 1, 5))} == {quote["id"]}
+    assert fact["id"]

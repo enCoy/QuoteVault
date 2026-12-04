@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,13 +10,22 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, books, crosscheck, llm, people, poems, tagging, textfix, transcribe, verify
+from . import backup, books, crosscheck, daily, llm, people, poems, tagging, textfix, transcribe, verify
 from .config import CERT_DIR, LIBRARY, ROOT, SETTINGS
 from .storage import KIND_DIRS, Library
+
+def _quietly(fn, *args):
+    try:
+        fn(*args)
+    except Exception as e:                 # never stop the app over the card of the day
+        print(f"Quote Vault: {getattr(fn, '__name__', fn)} failed: {e!r}", flush=True)
+
 
 @asynccontextmanager
 async def _lifespan(_app):
     backup.schedule(5)        # picks up cards edited by hand while the app was closed
+    # Prepare today's card in the background, so the pop-up opens straight away.
+    threading.Thread(target=lambda: _quietly(daily.today, lib()), daemon=True).start()
     yield
     backup.flush()
 
@@ -47,7 +57,7 @@ async def _bad_request(_: Request, exc: ValueError):
 async def _no_stale_files(request: Request, call_next):
     response = await call_next(request)
     if request.method in ("POST", "PATCH", "DELETE") and response.status_code < 400 and \
-            request.url.path.startswith(("/api/quotes", "/api/sources", "/api/poems", "/api/recheck")) and \
+            request.url.path.startswith(("/api/quotes", "/api/sources", "/api/poems", "/api/recheck", "/api/daily/settings")) and \
             not request.url.path.startswith(("/api/poems/search", "/api/poems/links", "/api/poems/tags")):
         backup.schedule()     # something in the library changed
     if not request.url.path.startswith("/api/"):
@@ -248,6 +258,28 @@ def search_poems(title: str = "", author: str = "", words: str = ""):
 def poem_links(title: str = "", author: str = "", words: str = ""):
     """Links to the poem on other poetry sites, to read there and paste in."""
     return poems.links(title, author, words)
+
+
+@app.get("/api/daily")
+def card_of_the_day():
+    return daily.today(lib())
+
+
+@app.get("/api/daily/settings")
+def card_of_the_day_settings():
+    return {"settings": daily.settings(lib()), "kinds": daily.occasion_kinds(),
+            "occasions": [{"name": o["name"], "kind": o.get("kind", "international"),
+                           "date": o.get("date") or "varies"} for o in daily.all_occasions()]}
+
+
+@app.post("/api/daily/settings")
+def save_card_of_the_day_settings(settings: dict = Body(..., embed=True)):
+    return {"settings": daily.save_settings(lib(), settings)}
+
+
+@app.post("/api/daily/next")
+def another_card_of_the_day():
+    return daily.today(lib(), step=1)
 
 
 @app.get("/api/backup")

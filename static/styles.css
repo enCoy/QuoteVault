@@ -355,3 +355,40 @@ html { background: var(--desk-2); }      /* long pages: no bare edge below the g
 .poem-link > div { min-width: 0; }
 .poem-link .t { font: 600 .98rem var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poem-link .s { font-size: .8rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ----------------------------------------------------------- card of the day */
+.daily-btn { display: grid; place-items: center; color: var(--ink); }
+.daily-btn svg { width: 18px; height: 18px; }
+.daily-btn:hover { color: var(--accent); }
+dialog.daily-dialog { width: min(820px, calc(100vw - 24px)); background: var(--desk); }
+.daily-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.daily-head h3 { font-size: 1.35rem; }
+.daily-reason { margin: -4px 0 0; font: italic 1.02rem var(--serif); color: var(--ink-soft); min-height: 1.4em; }
+.daily-reason .mark { font-style: normal; color: var(--accent); }
+.daily-stage .card.big .face { min-height: min(46dvh, 22rem); }
+.daily-stage { max-height: calc(100dvh - 230px); overflow: auto; padding: 4px 2px 10px; }
+
+.daily-view { display: grid; gap: 14px; }
+.daily-settings { display: grid; gap: 6px; max-height: calc(100dvh - 170px); overflow: auto; padding-right: 4px; }
+.daily-settings .set { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.daily-settings h4 { margin: 0 0 2px; font: 600 .74rem var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.daily-settings .hint { margin: 0; }
+.hint.error { color: var(--red); }
+.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; line-height: 1.35; }
+.check input { margin: 2px 0 0; accent-color: var(--ink); width: 16px; height: 16px; flex: none; }
+.check small { display: block; color: var(--ink-soft); font-size: .8rem; }
+.daily-settings .inline { display: flex; gap: 22px; flex-wrap: wrap; }
+.inline-field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline-field select { width: auto; }
+.radios { display: grid; gap: 8px; }
+details.days summary { cursor: pointer; color: var(--ink-soft); font-size: .9rem; margin-top: 4px; }
+details.days[open] summary { margin-bottom: 8px; }
+.day-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 6px 16px; margin-bottom: 12px; }
+.day-group .label { grid-column: 1 / -1; font-size: .78rem; font-weight: 600; color: var(--ink-soft); margin-top: 4px; }
+.day-group .check small { display: inline; margin-left: 6px; }
+.mine { display: grid; gap: 8px; justify-items: start; }
+.mine-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; width: 100%; }
+.mine-date { display: flex; gap: 6px; }
+.mine-date select { padding: 7px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); min-width: 0; flex: 1; }
+.mine-row input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); min-width: 0; }
+@media (max-width: 640px) { .mine-row { grid-template-columns: 1fr auto; } .mine-row > input { grid-column: 1 / -1; } .mine-row > button { grid-column: 2; grid-row: 1; } }
