@@ -328,6 +328,49 @@ def another_card_of_the_day():
     return daily.today(lib(), step=1)
 
 
+def _share_dir() -> Path:
+    return Path(SETTINGS["share_dir"]).expanduser() if SETTINGS.get("share_dir") else \
+        Path.home() / "Downloads" / "Quote Vault"
+
+
+def _from_this_mac(request: Request) -> None:
+    """Saving and showing files happens on the Mac, so only the Mac's own window may ask for it."""
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "Saving to the Mac is only possible from Quote Vault on the Mac itself.")
+
+
+@app.post("/api/share/save")
+def save_card_image(request: Request, name: str = Body(...), data: str = Body(...)):
+    """Save a card image (a PNG drawn by the page) in Downloads/Quote Vault."""
+    import base64
+    import re as _re
+    _from_this_mac(request)
+    raw = base64.b64decode(data.split(",", 1)[-1], validate=True)
+    if not raw.startswith(b"\x89PNG") or len(raw) > 30_000_000:
+        raise ValueError("That is not a card image.")
+    folder = _share_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = _re.sub(r'[\\/:*?"<>|\x00-\x1f]', " ", name).strip(" .")[:80] or "Quote"
+    path = folder / f"{stem}.png"
+    n = 2
+    while path.exists():
+        path = folder / f"{stem} {n}.png"
+        n += 1
+    path.write_bytes(raw)
+    return {"path": str(path), "folder": str(folder), "name": path.name}
+
+
+@app.post("/api/share/reveal")
+def reveal_card_image(request: Request, path: str = Body(..., embed=True)):
+    """Show a saved card image in Finder."""
+    _from_this_mac(request)
+    target = Path(path).resolve()
+    if _share_dir().resolve() not in target.parents or not target.exists():
+        raise HTTPException(404, "No such image")
+    subprocess.run(["open", "-R", str(target)], check=False, timeout=10)
+    return {"ok": True}
+
+
 @app.get("/api/backup")
 def backup_status():
     return backup.status()

@@ -453,6 +453,7 @@ function quoteCard(q, { big = false, onChange, onRemove } = {}) {
           : null),
       h("div", { class: "card-actions" },
         act("Edit", async () => update(await editQuoteDialog(q))),
+        act("Share", () => shareDialog(q)),
         act("Move", async () => { const moved = await moveDialog(q); if (moved) { update(moved); toast(`Moved to ${moved.title}.`); } }),
         isFact ? null : act("Check now", async (btn) => {
           btn.disabled = true; btn.textContent = "Checking…";
@@ -1000,6 +1001,7 @@ async function viewPoem(parts) {
           h("p", { class: "hint", style: "margin:0" }, "Your copy is backed up to your private GitHub repository with the rest of your library."),
           h("div", { class: "card-actions" },
             h("button", { class: "btn quiet", type: "button", onclick: async () => { const u = await editQuoteDialog(q); if (u) { q = u; draw(); } } }, "Edit"),
+            h("button", { class: "btn quiet", type: "button", onclick: () => shareDialog(q) }, "Share"),
             h("button", { class: "btn quiet danger", type: "button", onclick: async () => {
               if (!(await confirmDialog("Delete this poem?", "It will be removed from its poet's file. This cannot be undone.", "Delete"))) return;
               await api(`/api/quotes/${q.id}`, { method: "DELETE" }); location.hash = "#/poems";
@@ -1388,6 +1390,218 @@ document.getElementById("search").addEventListener("submit", (e) => {
     }
   });
 })();
+
+// ------------------------------------------------------- share as an image
+
+// The card is drawn on a canvas in the page itself: nothing is sent anywhere to make the image.
+const SHARE_SIZES = { square: [1080, 1080, "Square"], portrait: [1080, 1350, "Portrait"], story: [1080, 1920, "Story"], wide: [1600, 900, "Wide"] };
+const SHARE_LOOKS = {
+  paper: { label: "Paper", bg: "#eadfc8", bg2: "#e2d5ba", sheet: "#f7f0de", ink: "#1b1916", soft: "#6b5f4d", accent: "#b4553d", line: "rgba(110,82,40,.13)" },
+  night: { label: "Night", bg: "#191612", bg2: "#13110d", sheet: "#25211a", ink: "#ede5d3", soft: "#a2957d", accent: "#d6aa6e", line: "rgba(232,208,162,.08)" },
+  white: { label: "White", bg: "#ffffff", bg2: "#ffffff", sheet: "#ffffff", ink: "#111111", soft: "#666666", accent: "#b4553d", line: "rgba(0,0,0,0)" },
+};
+const SERIF = `"Iowan Old Style", "New York", "Palatino Linotype", Palatino, Georgia, serif`;
+const SANS = `-apple-system, system-ui, "Segoe UI", sans-serif`;
+
+// Words of the text, each with its style, and hard line breaks.
+function shareTokens(text) {
+  const runs = [];
+  let last = 0;
+  for (const m of text.matchAll(EMPHASIS)) {
+    runs.push({ t: text.slice(last, m.index), b: false, i: false });
+    runs.push(m[1] != null ? { t: m[1], b: true, i: false } : { t: m[2], b: false, i: true });
+    last = m.index + m[0].length;
+  }
+  runs.push({ t: text.slice(last), b: false, i: false });
+  const lines = [[]];
+  for (const run of runs) {
+    run.t.split("\n").forEach((part, n) => {
+      if (n > 0) lines.push([]);
+      const line = lines[lines.length - 1];
+      for (const piece of part.split(/(\s+)/)) if (piece) line.push({ t: piece, b: run.b, i: run.i, space: /^\s+$/.test(piece) });
+    });
+  }
+  return lines;
+}
+
+// Wrap the text at one font size: rows of styled words, or null if it is wider than allowed.
+function shareLayout(ctx, lines, size, width) {
+  const rows = [];
+  const font = (tk) => `${tk.i ? "italic " : ""}${tk.b ? 700 : 400} ${size}px ${SERIF}`;
+  for (const line of lines) {
+    let row = [], x = 0, first = true;
+    for (const tk of line) {
+      ctx.font = font(tk);
+      const w = ctx.measureText(tk.t).width;
+      if (tk.space) {
+        if (first) { x += w; continue; }                       // a poem's indentation
+        row.push({ ...tk, w, font: font(tk) }); x += w; continue;
+      }
+      first = false;
+      if (x + w > width && row.some((r) => !r.space)) {
+        while (row.length && row[row.length - 1].space) x -= row.pop().w;
+        rows.push(row);
+        row = []; x = 0;
+      }
+      if (w > width) return null;
+      row.push({ ...tk, w, font: font(tk), x0: row.length ? undefined : x });
+      x += w;
+    }
+    while (row.length && row[row.length - 1].space) row.pop();
+    rows.push(row);
+  }
+  return rows;
+}
+
+function drawShareImage(canvas, q, opts) {
+  const [W, H] = SHARE_SIZES[opts.size];
+  const look = SHARE_LOOKS[opts.look];
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const u = Math.min(W, H) / 1080;                               // 1 unit = 1px on a 1080 square
+  // background and the sheet of paper
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, look.bg); g.addColorStop(1, look.bg2);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const m = opts.look === "white" ? 0 : 54 * u;
+  ctx.fillStyle = look.sheet;
+  ctx.shadowColor = opts.look === "white" ? "transparent" : "rgba(40,25,10,.28)"; ctx.shadowBlur = 40 * u; ctx.shadowOffsetY = 12 * u;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(m, m, W - 2 * m, H - 2 * m, 26 * u); else ctx.rect(m, m, W - 2 * m, H - 2 * m);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  const pad = m + 84 * u, cw = W - 2 * pad;
+
+  // heading: the source in small capitals, and a poem's title
+  let top = m + 70 * u;
+  const heading = q.kind === "topic" || q.type === "fact" ? q.title : (q.kind === "book" ? q.title : "");
+  if (heading && opts.source) {
+    ctx.fillStyle = look.soft; ctx.font = `600 ${22 * u}px ${SANS}`;
+    ctx.letterSpacing = `${3 * u}px`;
+    ctx.fillText((q.type === "fact" ? `FACT · ${heading}` : heading).toUpperCase().slice(0, 48), pad, top + 22 * u);
+    ctx.letterSpacing = "0px";
+    top += 56 * u;
+  }
+  if (q.type === "poem" && q.poem_title) {
+    ctx.fillStyle = look.ink; ctx.font = `700 ${46 * u}px ${SERIF}`;
+    ctx.fillText(plainText(q.poem_title).slice(0, 60), pad, top + 46 * u);
+    top += 84 * u;
+  } else if (q.type !== "fact") {
+    ctx.fillStyle = look.accent; ctx.globalAlpha = .55; ctx.font = `700 ${150 * u}px ${SERIF}`;
+    ctx.fillText("“", pad - 10 * u, top + 112 * u);
+    ctx.globalAlpha = 1;
+    top += 96 * u;
+  }
+
+  // the attribution at the bottom
+  const by = q.kind === "topic" ? (q.source || "") : [q.author || "", q.kind === "book" ? q.title : ""].filter(Boolean).join(", ");
+  const bottom = H - m - 70 * u - (opts.attribution && by ? 60 * u : 0);
+
+  // the text: the largest size that fits between the heading and the attribution
+  const lines = shareTokens(q.text);
+  const lh = q.type === "poem" ? 1.5 : 1.42;
+  let size = (q.type === "poem" ? 44 : 64) * u, rows = null;
+  for (; size >= 15 * u; size -= 2 * u) {
+    rows = shareLayout(ctx, lines, size, cw);
+    if (rows && rows.length * size * lh <= bottom - top) break;
+  }
+  let cut = false;
+  if (!rows || rows.length * size * lh > bottom - top) {        // a very long poem: show what fits
+    size = 15 * u; rows = shareLayout(ctx, lines, size, cw) || [];
+    const fit = Math.max(1, Math.floor((bottom - top) / (size * lh)) - 1);
+    cut = rows.length > fit; rows = rows.slice(0, fit);
+  }
+  const blockH = rows.length * size * lh;
+  let y = q.type === "poem" ? top : top + Math.max(0, (bottom - top - blockH) / 2.4);
+  ctx.textBaseline = "alphabetic"; ctx.fillStyle = look.ink;
+  for (const row of rows) {
+    let x = pad + (row[0]?.x0 || 0);
+    for (const tk of row) { ctx.font = tk.font; ctx.fillText(tk.t, x, y + size); x += tk.w; }
+    y += size * lh;
+  }
+  if (cut) { ctx.fillStyle = look.soft; ctx.font = `italic ${size}px ${SERIF}`; ctx.fillText("…", pad, y + size); }
+
+  if (opts.attribution && by) {
+    ctx.fillStyle = look.soft; ctx.font = `italic ${30 * u}px ${SERIF}`; ctx.textAlign = "right";
+    let text = `— ${by}`;
+    while (ctx.measureText(text).width > cw && text.length > 4) text = `${text.slice(0, -2)}…`;
+    ctx.fillText(text, W - pad, H - m - 74 * u);
+    ctx.textAlign = "left";
+  }
+  if (opts.mark) {
+    ctx.fillStyle = look.soft; ctx.globalAlpha = .7; ctx.font = `600 ${18 * u}px ${SANS}`; ctx.textAlign = "center";
+    ctx.fillText("QUOTE VAULT", W / 2, H - m / 2 - (m ? 0 : 24 * u) + 6 * u); ctx.textAlign = "left"; ctx.globalAlpha = 1;
+  }
+  return canvas;
+}
+
+function shareName(q) {
+  const words = plainText(q.type === "poem" && q.poem_title ? q.poem_title : q.text).split(/\s+/).slice(0, 6).join(" ");
+  return `${words}${q.author ? ` — ${q.author}` : ""}`.replace(/[\\/:*?"<>|]/g, " ").slice(0, 80);
+}
+
+function shareDialog(q) {
+  const opts = { size: "square", look: "paper", attribution: true, source: true, mark: false, ...store.get("qv-share", {}) };
+  const onMac = ["127.0.0.1", "localhost"].includes(location.hostname);
+  return openDialog("Share as an image", (form, close) => {
+    form.parentElement.classList.add("share-dialog");
+    const canvas = h("canvas", { class: "share-preview", "aria-label": "Preview of the image" });
+    const status = h("div", { class: "hint" });
+    const redraw = () => { store.set("qv-share", opts); drawShareImage(canvas, q, opts); };
+    const seg = (key, choices) => {
+      const el = h("div", { class: "seg", role: "group" });
+      const draw = () => el.replaceChildren(...Object.entries(choices).map(([v, label]) =>
+        h("button", { type: "button", "aria-pressed": String(opts[key] === v), onclick: () => { opts[key] = v; draw(); redraw(); } }, label)));
+      draw();
+      return el;
+    };
+    const toggle = (key, label) => {
+      const box = h("input", { type: "checkbox", checked: opts[key], onchange: () => { opts[key] = box.checked; redraw(); } });
+      return h("label", { class: "check" }, box, h("span", {}, label));
+    };
+    const blob = () => new Promise((res) => canvas.toBlob(res, "image/png"));
+    const copy = async () => {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob() })]);
+        status.textContent = "Copied. Paste it into a message or a note.";
+      } catch (e) { status.textContent = "Copying is not possible here. Use Save image instead."; }
+    };
+    const save = async () => {
+      const name = shareName(q);
+      if (onMac) {
+        try {
+          const r = await api("/api/share/save", { body: { name, data: canvas.toDataURL("image/png") } });
+          status.replaceChildren(`Saved as “${r.name}” in Downloads › Quote Vault. `,
+            h("button", { class: "linkish", type: "button", onclick: () => api("/api/share/reveal", { body: { path: r.path } }) }, "Show in Finder"));
+        } catch (e) { status.textContent = e.message; }
+        return;
+      }
+      const a = h("a", { href: canvas.toDataURL("image/png"), download: `${name}.png` });
+      document.body.append(a); a.click(); a.remove();
+      status.textContent = "Saved to this device's downloads.";
+    };
+    const share = async () => {
+      const file = new File([await blob()], `${shareName(q)}.png`, { type: "image/png" });
+      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") status.textContent = "Sharing is not possible here."; }
+    };
+    const canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] }));
+    form.append(
+      h("div", { class: "share-body" },
+        h("div", { class: "share-stage" }, canvas),
+        h("div", { class: "share-options" },
+          h("div", { class: "label" }, "Shape"), seg("size", Object.fromEntries(Object.entries(SHARE_SIZES).map(([k, v]) => [k, v[2]]))),
+          h("div", { class: "label" }, "Look"), seg("look", Object.fromEntries(Object.entries(SHARE_LOOKS).map(([k, v]) => [k, v.label]))),
+          h("div", { class: "label" }, "Show"),
+          toggle("attribution", "Who said it"), toggle("source", "Book or topic name"), toggle("mark", "“Quote Vault” at the bottom"))),
+      status,
+      h("div", { class: "row end" },
+        h("button", { class: "btn", type: "button", onclick: () => close(null) }, "Close"),
+        canShareFiles ? h("button", { class: "btn", type: "button", onclick: share }, "Share…") : null,
+        h("button", { class: "btn", type: "button", onclick: copy }, "Copy image"),
+        h("button", { class: "btn primary", type: "button", onclick: save }, "Save image")));
+    redraw();
+    if (document.fonts) document.fonts.ready.then(redraw);
+  });
+}
 
 // ------------------------------------------------------------ card of the day
 

@@ -308,3 +308,18 @@ def test_book_summary(tmp_path, monkeypatch):
     lib.delete_quote(ids[0])
     with pytest.raises(ValueError):
         summary.write(lib, "book", b.slug)                            # fewer than three cards
+
+
+def test_share_save_only_from_this_mac(tmp_path, monkeypatch):
+    import base64
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setitem(main.SETTINGS, "share_dir", str(tmp_path / "shared"))
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+    far = TestClient(main.app, client=("192.168.1.20", 5000))           # another device on the Wi-Fi
+    assert far.post("/api/share/save", json={"name": "x", "data": png}).status_code == 403
+    near = TestClient(main.app, client=("127.0.0.1", 5000))
+    r = near.post("/api/share/save", json={"name": "Ben: ölmek/istemiyorum", "data": png}).json()
+    assert r["name"] == "Ben  ölmek istemiyorum.png" and (tmp_path / "shared" / r["name"]).exists()
+    assert near.post("/api/share/save", json={"name": "x", "data": "data:image/png;base64,aGVsbG8="}).status_code == 400
+    assert near.post("/api/share/reveal", json={"path": "/etc/hosts"}).status_code == 404

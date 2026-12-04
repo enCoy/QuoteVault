@@ -429,3 +429,13 @@ details.days[open] summary { margin-bottom: 8px; }
 .tr-keys .styles[hidden] { display: none; }
 .tr-keys button.fmt { font-family: var(--serif); font-size: 1.05rem; min-width: 32px; }
 .card blockquote strong, .poem-body strong, .summary-text strong { font-weight: 700; }
+
+/* --------------------------------------------------------- share as image */
+dialog.share-dialog { width: min(980px, calc(100vw - 24px)); }
+.share-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; align-items: start; }
+.share-stage { display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 12px; padding: 14px; }
+.share-preview { max-width: 100%; max-height: min(62dvh, 560px); width: auto; height: auto; border-radius: 6px; box-shadow: 0 8px 26px -10px rgba(0, 0, 0, .35); }
+.share-options { display: grid; gap: 8px; align-content: start; }
+.share-options .label { font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-soft); margin-top: 6px; }
+.share-options .seg { flex-wrap: wrap; }
+@media (max-width: 760px) { .share-body { grid-template-columns: 1fr; } .share-preview { max-height: 46dvh; } }
